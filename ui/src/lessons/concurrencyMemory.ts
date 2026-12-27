@@ -147,7 +147,7 @@ class Demo { // 单次发布，只有一个写入者
     id: 'reordering', group: 'concurrency', title: '指令重排序与内存模型',
     summary: '运行双线程存储缓冲实验。两方各先写一个字段，再读另一个字段。比较普通字段和 volatile 字段下四种结果的实际频次。',
     reference: { path: 'https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4', symbol: 'JLS 21 §17.4 · Memory Model' },
-    resource: '普通与 volatile 各 3,072 轮，交替使用两名工作线程。每 512 轮汇报累计结果。机器、JIT 和调度都会影响出现频率。',
+    resource: '普通与 volatile 各 3,072 轮，每组复用两名工作线程。首轮及之后每 512 轮汇报累计结果。机器、JIT 和调度都会影响出现频率。',
     source: `import java.util.concurrent.*; import java.util.Arrays; // 屏障控制各轮边界，数组保存结果分布
 class Demo { // 每轮开始前两个字段都为 0
     static int x, y, a, b; // 普通测试字段和两个读取结果
@@ -155,39 +155,42 @@ class Demo { // 每轮开始前两个字段都为 0
     public static void main(String[] args) throws Exception { // 同一程序依次运行两种试验
         for (boolean ordered : new boolean[]{false, true}) { // 先普通字段，后 volatile 字段
             int n = 3072; int[] counts = new int[4]; // 有限轮次，按 00、01、10、11 计数
-            CyclicBarrier gate = new CyclicBarrier(3); // 主线程与两个参与者一起通过屏障
-            Thread first = new Thread(() -> { // 第一个线程写左侧，读取右侧
-                for (int i = 0; i < n; i++) { sync(gate); // 等待本轮重置完成
-                    if (ordered) { vx = 1; a = vy; } // volatile 对照组
+            Phaser gate = new Phaser(2); // 只让两名工作线程会合，主线程等待最后的汇总
+            Thread first = new Thread(() -> { // A 还负责在轮次边界重置和计数
+                for (int i = 0; i < n; i++) { x = y = vx = vy = 0; sync(gate); // 重置完成后才进入待测区
+                    if (ordered) { vx = 1; a = vy; } // volatile 对照组，先写左侧再读右侧
                     else { x = 1; a = y; } // 普通字段，中途不加锁也不打印
-                    sync(gate); } }); // 完成后才允许主线程统计
-            Thread second = new Thread(() -> { // 第二个线程操作相反的两个字段
-                for (int i = 0; i < n; i++) { sync(gate); // 等待重置完成
-                    if (ordered) { vy = 1; b = vx; } else { y = 1; b = x; } // 先写右侧再读左侧
-                    sync(gate); } }); // 本轮操作结束
-            first.start(); second.start(); // 两个线程在所有轮次内复用
-            for (int i = 0; i < n; i++) { // 主线程控制每一轮
-                x = y = vx = vy = 0; sync(gate); sync(gate); // 重置、放行、等待两方完成
-                counts[2 * a + b]++; // 把两位结果转换成 0 到 3 的下标
-            } // 完成全部统计
-            first.join(); second.join(); System.out.println(Arrays.toString(counts)); // 输出本次真实频次
+                    sync(gate); // 等待两个读取都已完成，发布本轮各自的结果
+                    counts[2 * a + b]++; // 只由 A 统计，下一轮开始前不会覆盖本轮的 b
+                } }, "A"); // 第一名参与者
+            Thread second = new Thread(() -> { // B 操作相反的两个字段
+                for (int i = 0; i < n; i++) { // B 和 A 执行相同轮数
+                    sync(gate); // 等到 A 重置完，双方才可以继续
+                    if (ordered) { vy = 1; b = vx; } else { y = 1; b = x; } // B 先写右侧再读左侧
+                    sync(gate); // 写入本轮读取结果后才能进入下一轮等待
+                } }, "B"); // 第二名参与者
+            first.start(); second.start(); // 两个线程在本组的所有轮次内复用
+            first.join(); second.join(); System.out.println(Arrays.toString(counts)); // 按 00、01、10、11 的顺序输出真实频次
         } // 切换字段类型
     } // 实验结束
-    static void sync(CyclicBarrier gate) { // 只在一轮的前后同步
-        try { gate.await(2, TimeUnit.SECONDS); } catch (Exception e) { throw new IllegalStateException(e); } // 超时退出
-    } // 屏障辅助方法结束
+    static void sync(Phaser gate) { // 只在一轮的前后同步
+        int phase = gate.arrive(); // 到达本轮阶段边界，记录阶段号
+        for (int i = 0; i < 128 && gate.getPhase() == phase; i++) Thread.onSpinWait(); // 对接近同时到达的情形短暂自旋
+        try { gate.awaitAdvanceInterruptibly(phase, 2, TimeUnit.SECONDS); } // 若阶段还未推进，进入有时限的等待
+        catch (Exception e) { throw new IllegalStateException(e); } // 发生超时或中断时结束本次测试
+    } // 会合辅助方法结束
 } // 示例结束`,
     steps: [
-      step(20, '手推一种普通字段允许的结果。下面是可见性模型，不表示某台机器执行过的指令', { x: 0, y: 0, fields: '普通' }),
+      step(10, '手推一种普通字段允许的结果。下面是可见性模型，不表示某台机器执行过的指令', { x: 0, y: 0, fields: '普通' }),
       step(12, 'A 执行 x = 1，但 B 还未观察到它', { 'A 写 x': 1, 'B 可见 x': 0 }, 'A'),
-      step(16, 'B 执行 y = 1，A 也还未观察到它', { 'B 写 y': 1, 'A 可见 y': 0 }, 'B'),
+      step(19, 'B 执行 y = 1，A 也还未观察到它', { 'B 写 y': 1, 'A 可见 y': 0 }, 'B'),
       step(12, 'A 读取 y 的初值', { a: 0 }, 'A'),
-      step(16, 'B 同样读取 x 的初值，得到 00', { a: 0, b: 0 }, 'B'),
+      step(19, 'B 同样读取 x 的初值，得到 00', { a: 0, b: 0 }, 'B'),
       step(11, '改成两个 volatile 字段。若双方都读到 0，就要求两个写入互相排在对方之后，无法形成合法同步全序', { fields: 'volatile', '允许 00': false }),
     ],
     conclusion: '普通字段存在数据竞争，双方都读到初值是允许的结果，但很多运行不会出现。两个变量都使用 volatile 后，同步动作要满足与程序次序一致的全序，00 被排除。实验记录结果分布，无法单独判定是编译器、处理器还是存储缓冲造成了某个结果。',
     questions: [
-      ['为何在每轮前后使用屏障？', '保证重置、试验、汇总三个阶段不交叉。两名参与者在同一轮的写和读之间没有额外同步，因此仍能比较两种字段语义。'],
+      ['为何每轮都要让两方会合两次？', '第一次确保重置完成，第二次确保双方都已写入读取结果。B 进入下一轮时会等 A 完成统计和重置。两个会合点之间的待测写和读没有额外同步。'],
       ['一百万次没出现 00，能证明普通字段安全吗？', '不能。调度偏好、机器架构、JIT 编译阶段和测量开销都会影响观测。允许的执行由内存模型决定。'],
       ['两个字段都使用 volatile，11 还可能出现吗？', '可以。若两个写都发生在两个读之前，两名线程都能读到 1，这符合各自的程序次序。'],
     ],

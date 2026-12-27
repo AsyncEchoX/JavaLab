@@ -16,7 +16,7 @@
 | synchronized、ReentrantLock、公平性 | holdsLock、getHoldCount、等待线程、实际获得锁的顺序 | 让 A 先排队、B 后排队。定时 tryLock(0, NANOSECONDS) 遵守公平策略，无参 tryLock 可以插队 |
 | CAS、ABA、AtomicInteger | 真正的 CAS 返回值、引用身份、版本戳与计数结果 | 通过闸门或 join 固定部分交错顺序，实际比较由 JDK 执行 |
 | volatile、happens-before | 普通字段发布、start 与正常终止后的读值 | 在读取标志和读取数据之间不插入采集。调度时间无法替代同步关系 |
-| 指令重排序 | 普通字段和 volatile 字段各 3,072 轮，统计 00、01、10、11 | 每轮前后使用三方屏障。00 在普通组可能一次也没有，实验无法定位机器指令或确定某次优化 |
+| 指令重排序 | 普通字段和 volatile 字段各 3,072 轮，统计 00、01、10、11 | 每轮前后使用两方 Phaser 会合。00 在普通组可能一次也没有，实验无法定位机器指令或确定某次优化 |
 | AQS、Condition、LockSupport | 自定义同步器的 state、所有者、等待线程、条件队列转移、停泊对象 | 不读取私有节点，不推测许可位。队列接口是瞬时观察，教学图使用抽象节点 |
 | CountDownLatch、CyclicBarrier、Semaphore | 剩余计数、到达索引、屏障代数、可用许可 | 闸门控制部分执行顺序。参与者均为有界任务，可观察同步工具自身的真实状态 |
 | ThreadLocal、CompletableFuture | 同一工作线程上的残留值、remove 后的默认值，异步结果与异常 | 单线程执行器展示复用，异步编排显式使用两线程执行器。残留示例不等于长期内存泄漏证明 |
@@ -80,6 +80,12 @@
 OpenJDK 21 GA 的 Node 使用 prev、next、waiter 和 status。状态位包括 WAITING、CANCELLED 和 COND。ExclusiveNode、SharedNode 和 ConditionNode 是不同节点类型。这里不使用早期实现的 waitStatus 与 SIGNAL 解释 21 GA。教学模型把队首、入队、阻塞、取消、转移和唤醒拆为可操作步骤，实际源码还涉及初始化、短暂自旋、重试和链接清理。
 
 [ConcurrencyAqs.java](../worker/src/main/java/lab/worker/ConcurrencyAqs.java) 在真实子 JVM 中运行两个 AQS 实例。互斥器只接受 state 从 0 到 1 的 CAS，另一个实例用 state 记录剩余许可数。队列读取使用 getQueuedThreads 和 getWaitingThreads，前者不保证返回顺序，后者在持有独占锁时读取。受控时序使实测每个队列最多只有一个等待者。教学模式才允许手工安排多名竞争者。
+
+### 两个写入、两个读取
+
+重排序实验中 A 写 x 后读 y，B 写 y 后读 x。每一轮以 [Phaser](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/Phaser.java#L151) 的两次推进为边界。第一次在重置之后，第二次在双方读取之后。A 负责统计，B 先到下一轮也会等待重置完成。两个边界之间只有待测操作，不插入日志或额外同步。
+
+会合时先做最多 128 次短暂自旋，再用 [awaitAdvanceInterruptibly](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/Phaser.java#L780) 等待最多两秒。这允许两个工作线程接近同时进入待测区，同时给慢机器提供有时限的阻塞路径。测试只断言计数守恒和两个 volatile 字段不出现 00，普通字段的任何合法分布都会保留。
 
 ## 云端复核
 

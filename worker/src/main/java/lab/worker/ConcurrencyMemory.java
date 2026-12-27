@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Phaser;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicStampedReference;
@@ -189,42 +189,49 @@ final class ConcurrencyMemory {
         int rounds = 3072;
         for (boolean ordered : new boolean[]{false, true}) {
             var trial = new Trial();
-            var barrier = new CyclicBarrier(3);
+            var gate = new Phaser(2);
+            int[] results = new int[4];
             String label = ordered ? "volatile" : "普通";
             Thread a = s.actor(label + "-A", () -> {
-                for (int i = 0; i < rounds; i++) {
-                    barrier.await(2, SECONDS);
+                for (int i = 1; i <= rounds; i++) {
+                    // B may have arrived early, but cannot enter the test until A has reset both fields.
+                    trial.x = trial.y = trial.vx = trial.vy = 0;
+                    sync(gate);
                     if (ordered) { trial.vx = 1; trial.a = trial.vy; }
                     else { trial.x = 1; trial.a = trial.y; }
-                    barrier.await(2, SECONDS);
+                    sync(gate);
+                    // B's register is now published. Only A counts results, before opening the next phase.
+                    results[2 * trial.a + trial.b]++;
+                    if (i == 1 || i % 512 == 0) {
+                        s.event("sample", label + "字段已完成 " + i + " 轮，累计双方都读到 0 的次数为 " + results[0],
+                                ordered ? 11 : 12, counts(label, i, results));
+                    }
                 }
             });
             Thread b = s.actor(label + "-B", () -> {
                 for (int i = 0; i < rounds; i++) {
-                    barrier.await(2, SECONDS);
+                    sync(gate);
                     if (ordered) { trial.vy = 1; trial.b = trial.vx; }
                     else { trial.y = 1; trial.b = trial.x; }
-                    barrier.await(2, SECONDS);
+                    sync(gate);
                 }
             });
-            int[] results = new int[4];
             a.start();
             b.start();
-            for (int i = 1; i <= rounds; i++) {
-                trial.x = trial.y = trial.vx = trial.vy = 0;
-                barrier.await(2, SECONDS);
-                barrier.await(2, SECONDS);
-                results[2 * trial.a + trial.b]++;
-                if (i == 1 || i % 512 == 0) {
-                    s.event("sample", label + "字段已完成 " + i + " 轮，累计双方都读到 0 的次数为 " + results[0],
-                            ordered ? 11 : 12, counts(label, i, results));
-                }
-            }
             s.join(a, b);
             String note = ordered ? "两次 volatile 写分别先于本线程的 volatile 读，不能同时读到初值" :
                     results[0] > 0 ? "观察到双方都读到零。这个结果不能定位到某条机器指令" :
                             "本轮没有观察到双方同时读到零。有限次数无法证明该结果不可能";
             s.event("result", note, 23, counts(label, rounds, results));
+        }
+    }
+
+    /** Short bounded spin for near-simultaneous arrivals. Park with a deadline on a busy or slow machine. */
+    private static void sync(Phaser gate) throws InterruptedException, TimeoutException {
+        int phase = gate.arrive();
+        for (int i = 0; i < 128 && gate.getPhase() == phase; i++) Thread.onSpinWait();
+        if (gate.awaitAdvanceInterruptibly(phase, 2, SECONDS) < 0) {
+            throw new IllegalStateException("实验阶段已终止");
         }
     }
 

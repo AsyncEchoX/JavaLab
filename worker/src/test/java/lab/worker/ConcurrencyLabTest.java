@@ -93,8 +93,16 @@ class ConcurrencyLabTest {
             case "volatile" -> assertEquals(42, last.value("received"));
             case "happens-before" -> assertEquals(42, last.value("value"));
             case "reordering" -> {
+                var samples = all(rows, "sample");
+                assertEquals(14, samples.size());
+                for (Row sample : samples) {
+                    assertEquals(sample.value("fields") + "-A", sample.event.get("actor"));
+                    int count = Set.of("00", "01", "10", "11").stream().mapToInt(k -> (Integer) sample.value(k)).sum();
+                    assertEquals(sample.value("rounds"), count);
+                    if ("volatile".equals(sample.value("fields"))) assertEquals(0, sample.value("00"));
+                }
                 var results = all(rows, "result");
-                assertEquals(2, results.size());
+                assertEquals(List.of("普通", "volatile"), results.stream().map(r -> r.value("fields")).toList());
                 for (Row row : results) {
                     int total = Set.of("00", "01", "10", "11").stream().mapToInt(key -> (Integer) row.value(key)).sum();
                     assertEquals(3072, total);
