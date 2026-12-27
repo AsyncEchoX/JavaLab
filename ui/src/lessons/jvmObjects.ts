@@ -31,7 +31,7 @@ function aliases(value: number, second: 'same' | 'new' | 'none') {
   return graph(nodes, edges)
 }
 
-function roots(field: boolean, local: boolean, cleared = false, queued = false) {
+export function roots(field: boolean, local: boolean, cleared = false, queued = false) {
   const strong = field || local
   const edges: JvmEdge[] = []
   if (field) edges.push(edge('static', 'target', '强'))

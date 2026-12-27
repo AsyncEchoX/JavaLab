@@ -1,0 +1,79 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { jvmLessons } from '../src/lessons/jvm'
+import { modelRun, type Run } from '../src/recording'
+import type { LabEvent, Mode } from '../src/types'
+import { JfrTable, JvmView } from '../src/views/JvmView'
+
+function recording(id: string): LabEvent[] {
+  const raw = readFileSync(new URL('../../recordings/' + id + '.json', import.meta.url), 'utf8')
+  return (JSON.parse(raw) as Run).events
+}
+
+function display(id: string, events: LabEvent[], index: number, mode: Mode = 'replay') {
+  const lesson = jvmLessons.find(item => item.id === id)!
+  return renderToStaticMarkup(createElement(JvmView, {
+    lesson, events, event: events[index], index, mode, seek: () => {},
+  }))
+}
+
+describe('JVM 实验画面', () => {
+  it('每个专题的每一帧都有可解析内容，没有 NaN 或 Infinity', () => {
+    for (const lesson of jvmLessons) {
+      const modes: Mode[] = lesson.simulationOnly ? ['simulation'] : ['simulation', 'replay']
+      for (const mode of modes) {
+        const events = mode === 'simulation' ? modelRun(lesson).events : recording(lesson.id)
+        events.forEach((_, index) => {
+          const html = display(lesson.id, events, index, mode)
+          expect(html, [lesson.id, mode, index].join(' / ')).not.toMatch(/没有可解析|NaN|Infinity|undefined/)
+          expect(html).toContain('jv-top')
+        })
+      }
+    }
+  })
+  it('保留实测栈帧和深度导航，真实回放不展示假设操作', () => {
+    const stack = display('jvm-stack', recording('jvm-stack'), 5)
+    expect(stack).toContain('实测 BCI')
+    expect(stack).toContain('sum(1)')
+    expect(stack).toContain('事件 13，0 帧')
+    const root = recording('gc-roots')
+    expect(display('gc-roots', root, 0)).not.toContain('独立假设')
+    expect(display('gc-roots', root, 0, 'simulation')).toContain('独立假设')
+    expect(display('gc-roots', root, 3)).toContain('强路径 0')
+  })
+  it('反汇编与模型结果分开显示，跨方法的调用指令仍可跳转', () => {
+    const events = recording('bytecode')
+    expect(display('bytecode', events, 1)).toContain('LocalVariableTable:')
+    const html = display('bytecode', events, 9)
+    expect(html).toContain('教学模型')
+    expect(html).toContain('局部变量槽')
+    expect(html).toContain('操作数栈')
+    expect(html).toContain('invokestatic BytecodeDemo.twice(I)I · 跳到该操作后的记录')
+    expect(display('bytecode', events, 13)).toContain('切换活动帧')
+    expect(display('bytecode', events, events.length - 1)).toContain('推演返回 14')
+  })
+  it('JFR 表使用实际窗口，过滤模型和无效导入，不注入未转义的标记', () => {
+    const table = (events: LabEvent[]) => renderToStaticMarkup(createElement(JfrTable, { events }))
+    const g1 = recording('g1')
+    expect(table(g1.slice(0, 1))).toContain('没有 JFR 详情')
+    expect(table(g1)).toContain('筛选 JFR 事件')
+    const row = { start: '2026-01-02T03:04:05.006Z', durationMs: 0.001, name: 'test', detail: '<img src="x">' }
+    const event = { ...g1.at(-1)!, kind: 'jfr', view: { type: 'jfr', events: [row] } }
+    const html = table([event])
+    expect(html).toContain('03:04:05.006')
+    expect(html).toContain('&lt;img')
+    expect(html).not.toContain('<img')
+    expect(table([{ ...event, view: { type: 'jfr', events: [{}] } }])).toContain('没有 JFR 详情')
+  })
+  it('编译诊断内容即使含标签也仅渲染为文本', () => {
+    const event = { ...recording('bytecode')[0], view: {
+      type: 'bytecode', diagnostics: [{ line: 3, column: 7, text: '<script>1</script>' }],
+    } }
+    const html = display('bytecode', [event], 0, 'live')
+    expect(html).toContain('第 3 行 · 第 7 列')
+    expect(html).toContain('&lt;script&gt;')
+    expect(html).not.toContain('<script>')
+  })
+})
