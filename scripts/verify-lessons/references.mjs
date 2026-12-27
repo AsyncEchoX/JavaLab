@@ -113,10 +113,19 @@ function subset(proof, refs) {
 
 export async function verifyReferences(lessons, { javaHome, online, refresh }) {
   const refs = lessons.map(parseReference)
-  const proof = refresh ? await inspectOfficial(refs) : JSON.parse(readFileSync(proofFile, 'utf8'))
-  const checked = subset(proof, refs)
+  const aqs=lessons.find(l=>l.id==='aqs')
+  const operations={
+    554:'newState',568:'compareAndSetState',707:'tryAcquireShared',709:'tryAcquire',717:'head',
+    741:'casTail',754:'park',822:'cancelAcquire',1058:'release',1145:'releaseShared',
+    1506:'doSignal',1559:'enableWait',1689:'await',1718:'acquire'
+  }
+  const inspected=aqs?[...refs,...Object.entries(operations).map(([line,symbol])=>parseReference({
+    id:'aqs-'+line,reference:{...aqs.reference,line:Number(line),symbol}
+  }))]:refs
+  const proof = refresh ? await inspectOfficial(inspected) : JSON.parse(readFileSync(proofFile, 'utf8'))
+  const checked = subset(proof, inspected)
   if (online && !refresh) {
-    assert.deepEqual(checked, await inspectOfficial(refs), '官方源文件或规范发生变化，请人工核对后刷新凭据')
+    assert.deepEqual(checked, await inspectOfficial(inspected), '官方源文件或规范发生变化，请人工核对后刷新凭据')
   }
 
   const archivePath = join(javaHome, 'lib', 'src.zip')

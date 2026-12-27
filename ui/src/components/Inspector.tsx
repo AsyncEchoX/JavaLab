@@ -19,7 +19,10 @@ export function Inspector({lab,dark,fontSize,panel,choose,showJdk,entry,update,t
   const [wrap,setWrap]=useState(true)
   useEffect(()=>setInspect(0),[lesson.id,event,lab.mode])
   const line=inspect||event?.line||1
-  const note=lesson.id==='bytecode'&&displayed!==source.code?'已编辑本机输入。运行可查看 javac 诊断、javap 和支持的指令推演。':source.notes[line-1]
+  const inputSource=lesson.id==='bytecode'&&displayed!==source.code
+  const note=inputSource?(run?.origin==='import'?'记录附带的 Java 输入。字节码来自记录，执行过程为教学推演。':
+    '已编辑本机输入。运行可查看 javac 诊断、javap 和支持的指令推演。'):source.notes[line-1]
+  const modeledBytecode=['bytecode','stack-frame','locals','operand-stack','method-call'].includes(lesson.id)
   const previous=run?.events[pos-1]
   const variableData=Object.entries(event?.vars??{})
   const actualClass=displayed.match(/\bclass\s+([a-zA-Z$_][\w$]*)/)?.[1]??'Demo'
@@ -39,7 +42,7 @@ export function Inspector({lab,dark,fontSize,panel,choose,showJdk,entry,update,t
     {panel==='code'&&<>
       <div className="code-heading row">
         <FileCode2 size={14} className="java-icon"/><code>{actualClass}.java</code>
-        <span className="muted">{customSource?'可编辑':'示例'}</span>
+        <span className="muted">{customSource?'可编辑':inputSource?'记录中的源码':'示例'}</span>
         <div className="ml-auto row">
           {customSource&&<button className="icon-btn" disabled={session.busy} onClick={()=>lab.setCode(source.code)} title="恢复示例" aria-label="恢复示例"><RotateCcw size={14}/></button>}
           <button className={'icon-btn '+(wrap?'on':'')} aria-pressed={wrap} title="自动换行" aria-label="自动换行" onClick={()=>setWrap(v=>!v)}><WrapText size={15}/></button>
@@ -72,7 +75,9 @@ export function Inspector({lab,dark,fontSize,panel,choose,showJdk,entry,update,t
       <h3>线程状态 <small>{Object.keys(event?.threads??{}).length}</small></h3>
       {Object.entries(event?.threads??{}).map(([name,state])=><div key={name} className="thread-row"><code>{name}</code><StateTag state={state}/></div>)}
       {!Object.keys(event?.threads??{}).length&&<p className="muted">这一帧没有线程采样。</p>}
-      <div className="status-info">{lab.mode==='simulation'?'变量与状态来自教学模型。':'状态是事件发生附近的逐个采样，各线程之间可能在继续执行。'}</div>
+      <div className="status-info">{lab.mode==='simulation'?'变量与状态来自教学模型。':modeledBytecode?
+        '局部变量和操作数栈由教学模型推演。线程状态采自执行编译与推演的子 JVM，输入的类未被加载。':
+        '状态是事件发生附近的逐个采样，各线程之间可能在继续执行。'}</div>
     </div>}
     {panel==='guide'&&<div key={lesson.id} className="panel-scroll lesson-guide">
       <h3>观察目标</h3><p>{lesson.summary}</p>

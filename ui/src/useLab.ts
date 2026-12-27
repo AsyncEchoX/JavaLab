@@ -16,6 +16,16 @@ const defaults=(id:string):LabTab=>({
   options:id==='pool'?poolDefaults('burst'):Object.fromEntries((collectionOptions[id]??[]).map(o=>[o.key,o.initial])),
   aqsMode:'exclusive',preset:'burst'
 })
+// A recording only carries options explicitly supplied to its worker. Restore the rest
+// from the preset on every transition so the code, dialog and timeline stay together.
+function replayOptions(id:string,preset:Preset,run?:Run):Variables {
+  const base=id==='pool'?poolDefaults(preset):defaults(id).options
+  const result:Variables={...base}
+  if (run) for (const key of Object.keys(base)) {
+    if (Object.hasOwn(run.options,key)) result[key]=run.options[key]
+  }
+  return result
+}
 type Update = Partial<LabTab>|((prior:LabTab)=>Partial<LabTab>)
 
 export function useLab(startId:string,startTabs:string[],teaching:boolean) {
@@ -49,7 +59,8 @@ export function useLab(startId:string,startTabs:string[],teaching:boolean) {
     if (session.run||session.error||mode==='live')return
     let ignore=false
     const accept=(run:Run)=>{
-      if (!ignore)patch({run,index:mode==='simulation'?0:initialFrame(run),error:undefined})
+      if (!ignore)patch({run,index:mode==='simulation'?0:initialFrame(run),error:undefined,
+        ...(mode==='replay'?{options:replayOptions(active,preset,run)}:{})})
     }
     if(mode==='simulation') {
       const alternate=active==='pool'?poolTimeline(pool):active==='aqs'?scriptedAqs(aqsMode):undefined
@@ -105,10 +116,11 @@ export function useLab(startId:string,startTabs:string[],teaching:boolean) {
   }
   const changeMode=(target:Mode)=>{
     if(lesson.simulationOnly && target!=='simulation'||target===mode)return
-    const restore=target==='replay'&&active==='pool'?{options:poolDefaults(preset)}:{}
+    const restore=target==='replay'?{options:replayOptions(active,preset,useImported?imported.get(key):undefined)}:{}
     reset({mode:target,...restore})
   }
-  const changePreset=(preset:Preset)=>reset({preset,options:poolDefaults(preset)})
+  const changePreset=(preset:Preset)=>reset({preset,options:replayOptions('pool',preset,
+    mode==='replay'&&useImported?imported.get(runKey('pool',preset)):undefined)})
   const setOptions=(options:Variables,mode:Mode)=>reset({options,mode})
   const start=()=>{
     if(liveId||mode!=='live'||worker.current)return
@@ -147,13 +159,13 @@ export function useLab(startId:string,startTabs:string[],teaching:boolean) {
     setImported(old=>new Map([...old,...map]))
     const id=first.experimentId
     const preset:Preset=id==='pool'?(first.options.preset as Preset??'burst'):'burst'
-    const options=id==='pool'?{...poolDefaults(preset),...first.options}:defaults(id).options
+    const options=replayOptions(id,preset,first)
     patchFor(id,{mode:'replay',run:first,options,index:initialFrame(first),useImported:true,preset,error:undefined})
     open(id)
   }
   const selectImported=(useImported:boolean)=>{
     const record=imported.get(key)
-    reset({useImported,options:active==='pool' ? {...poolDefaults(preset),...(useImported?record?.options:{})}:options})
+    reset({useImported,options:replayOptions(active,preset,useImported?record:undefined)})
   }
   return {active,tabs,session,mode,preset,pool,options,source,customSource,displayed,lesson,run,last,pos,event,playing,speed,setSpeed,
     liveId,open,close,reset,changeMode,changePreset,setOptions,start,stop,seek,toggle,setCode,interact,chooseAqs,

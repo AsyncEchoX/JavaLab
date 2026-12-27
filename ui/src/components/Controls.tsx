@@ -9,7 +9,7 @@ import {byteSize,time} from '../recording'
 import {policies,queues,poolNumbers,poolDefaults,poolError,type PoolConfig} from '../models/pool'
 import {collectionOptions} from '../lessons/collections'
 import type {Variables} from '../types'
-import signatures from '../../../scripts/verify-lessons/references.json'
+import {sourceLocation} from '../models/sourceLocation'
 
 export function Parameters({lab,onClose}:{lab:Lab;onClose:()=>void}) {
   const isPool=lab.active==='pool'
@@ -61,24 +61,29 @@ export function Parameters({lab,onClose}:{lab:Lab;onClose:()=>void}) {
 export function Environment({lab,onClose}:{lab:Lab;onClose:()=>void}) {
   const {run,lesson}=lab
   const env=run?.environment
-  const label=run?.origin==='model'?'教学模型':run?.origin==='import'?'外部导入 · 来源由文件声明':run?.origin==='cloud'?'云端预录 · 非本机实时数据':'本机实测'
+  const label=lab.mode==='simulation'?'教学模型':run?.origin==='import'?'外部导入 · 来源由文件声明':lab.mode==='replay'?'云端预录 · 非本机实时数据':'本机实测'
   return <Modal title="实验来源与执行环境" onClose={onClose}>
     <div className="modal-body">
       <h3 className="row"><Cpu size={17}/>{label}</h3>
       {env?<dl className="detail-list">
-        <dt>采集端</dt><dd>{env.recorder??'本机 JavaLab'}</dd>
+        <dt>采集端</dt><dd>{env.recorder??(run?.origin==='import'?'记录未标明采集端':'本机 JavaLab')}</dd>
         <dt>开始时间</dt><dd>{run?.startedAt&&new Date(run.startedAt).toISOString()}</dd>
+        {env.zone&&<><dt>采集时区</dt><dd>{env.zone}</dd></>}
         <dt>操作系统</dt><dd>{env.os} {env.osVersion} · {env.arch}</dd>
         <dt>JDK</dt><dd>{env.vendor} {env.java}<br/>{env.vm}</dd>
-        <dt>处理器</dt><dd>{env.cpuModel} · JVM 可用 {env.processors} 核</dd>
+        <dt>处理器</dt><dd>{env.cpuModel&&env.cpuModel+' · '}JVM 可用 {env.processors} 核</dd>
+        {env.memoryLimitBytes!=null&&<><dt>采集环境内存</dt><dd>{byteSize(env.memoryLimitBytes)}</dd></>}
         <dt>最大堆</dt><dd>{byteSize(env.heapMaxBytes)}</dd>
         <dt>收集器</dt><dd>{env.collectors.join(' / ')}</dd>
         <dt>采集记录</dt><dd>{run?.events.length} 个事件 · {run?.samples.length} 次 JMX 采样 · {run?.gc.length} 条 GC 日志</dd>
         {run?.durationMs!=null&&<><dt>含启动总耗时</dt><dd>{time(run.durationMs)}</dd></>}
         {env.commit&&<><dt>录制提交</dt><dd><code>{env.commit}</code></dd></>}
+        {env.workflow&&<><dt>Actions 运行编号</dt><dd><code>{env.workflow}</code></dd></>}
+        {run?.limits&&<><dt>记录中的限额</dt><dd>工作线程 {run.limits.workers} · 堆 {run.limits.heapMb} MiB · {time(run.limits.timeoutMs)} · 输出 {byteSize(run.limits.bytes)}</dd></>}
         <dt>JVM 参数</dt><dd><code>{env.flags.join(' ')}</code></dd>
         {Object.keys(run?.options??{}).length>0&&<><dt>实验选项</dt><dd><code>{JSON.stringify({...run?.options,source:undefined})}</code></dd></>}
-      </dl>:<p>{lab.mode==='simulation'?'模型步骤与时间由教学规则生成，不报告实测内存、线程或 GC 指标。':'启动本机实验后显示实际操作系统和 JDK 参数。'}</p>}
+      </dl>:<p>{lab.mode==='simulation'?'模型步骤与时间由教学规则生成，不报告实测内存、线程或 GC 指标。':
+        lab.mode==='replay'?'载入回放后显示录制环境。':'启动本机实验后显示实际操作系统和 JDK 参数。'}</p>}
       <div className="takeaway">
         <h3><Leaf size={16}/>低功耗模式</h3>
         <p>同时一个子 JVM，最多 4 个实验工作线程，最大堆 {lesson.id==='oom'?32:128} MiB，超时 15 秒，协议输出最多 8 MiB。可视化按事件更新，空闲时停止采集。</p>
@@ -89,31 +94,20 @@ export function Environment({lab,onClose}:{lab:Lab;onClose:()=>void}) {
   </Modal>
 }
 
-const aqsAnchors:Record<number,string>={
-  554:'state = newState;',568:'protected final boolean compareAndSetState(int expect, int update) {',
-  707:'acquired = (tryAcquireShared(arg) >= 0);',709:'acquired = tryAcquire(arg);',717:'head = node;',
-  741:'if (!casTail(t, node))',754:'LockSupport.park(this);',822:'private int cancelAcquire(Node node, boolean interrupted,',
-  1058:'public final boolean release(int arg) {',1145:'public final boolean releaseShared(int arg) {',
-  1506:'private void doSignal(ConditionNode first, boolean all) {',1559:'private int enableWait(ConditionNode node) {'
-}
 export function SourceDialog({lab,line,dark,fontSize,onClose}:{lab:Lab;line?:number;dark:boolean;fontSize:number;onClose:()=>void}) {
   const {lesson}=lab
   const path=lesson.reference.path
   const url=reference(lesson,line)
   const gaLine=line??lesson.reference.line??0
-  const [actual,setActual]=useState<{source:string;version:string;line:number}>()
+  const [actual,setActual]=useState<{source:string;version:string;line:number;difference?:string}>()
   const [error,setError]=useState('')
   const remote=path.startsWith('https://')
   useEffect(()=>{
     if(remote)return
     let ignore=false
-    const files:Record<string,{lines:Record<string,string>}>=signatures.files
-    const anchor=files['src/java.base/share/classes/'+path]?.lines[gaLine]??(lesson.id==='aqs'?aqsAnchors[gaLine]:undefined)
     runtimeSource(path).then(data=>{
       if(ignore)return
-      const candidates=data.source.split('\n').flatMap((row,i)=>row.split('//')[0].trim()===anchor?[i+1]:[])
-      const n=candidates.sort((a,b)=>Math.abs(a-gaLine)-Math.abs(b-gaLine))[0]??0
-      setActual({...data,line:n})
+      setActual({...data,...sourceLocation(path,gaLine,data.source)})
     }).catch(err=>{if(!ignore)setError(err.message)})
     return ()=>{ignore=true}
   },[gaLine,path,remote,lesson.id])
@@ -123,6 +117,7 @@ export function SourceDialog({lab,line,dark,fontSize,onClose}:{lab:Lab;line?:num
       <div className="row"><button className="source-link" onClick={()=>externalSource(url)}>{remote?new URL(path).hostname+' · 官方资料':'OpenJDK 21 GA · jdk-21+35 · L'+gaLine}<ArrowUpRight size={14}/></button></div>
       <code className="muted path-label">{path}</code>
       {actual&&<><p>随附 JDK {actual.version} · {actual.line?'按源码内容定位到第 '+actual.line+' 行':'该版本的声明不同，可使用 Ctrl+F 查找'}</p>
+        {actual.difference&&<p className="callout">{actual.difference}</p>}
         <div className="runtime-source"><Suspense fallback={<small>正在加载源码…</small>}><Editor value={actual.source} dark={dark} fontSize={fontSize} line={actual.line} wrap={false}/></Suspense></div></>}
       {remote&&<p>{lesson.conclusion}</p>}
       {error&&<ErrorNotice>{error}</ErrorNotice>}

@@ -200,8 +200,21 @@
     "src/java.base/share/classes/java/util/concurrent/locks/AbstractQueuedSynchronizer.java": {
       "sha256": "e0fef4ed7852938ed3f7813c152b9beae5a7527b5fb1d64114fde49443ee0358",
       "lines": {
+        "554": "state = newState;",
+        "568": "protected final boolean compareAndSetState(int expect, int update) {",
         "670": "final int acquire(Node node, int arg, boolean shared,",
-        "1689": "public final void await() throws InterruptedException {"
+        "707": "acquired = (tryAcquireShared(arg) >= 0);",
+        "709": "acquired = tryAcquire(arg);",
+        "717": "head = node;",
+        "741": "if (!casTail(t, node))",
+        "754": "LockSupport.park(this);",
+        "822": "private int cancelAcquire(Node node, boolean interrupted,",
+        "1058": "public final boolean release(int arg) {",
+        "1145": "public final boolean releaseShared(int arg) {",
+        "1506": "private void doSignal(ConditionNode first, boolean all) {",
+        "1559": "private int enableWait(ConditionNode node) {",
+        "1689": "public final void await() throws InterruptedException {",
+        "1718": "acquire(node, savedState, false, false, false, 0L);"
       }
     },
     "src/java.base/share/classes/java/util/concurrent/locks/LockSupport.java": {

@@ -42,7 +42,7 @@ function Aqs({event,mode,interact,chooseAqs,showJdk}:Props) {
     enqueue:['casTail','加入同步队列',741],'shared-queue':['casTail','排队等待许可',741],
     cancel:['cancelAcquire','取消等待',822],park:['LockSupport.park','阻塞',754],
     'condition-wait':['await','等待条件',1559],signal:['signal','通知并转移',1506],
-    resume:['await','重新获取后返回',709],
+    resume:['await','重新获取后返回',1718],
     release:shared?['releaseShared','归还许可',1145]:['release','释放互斥器',1058],
     'shared-acquire':['tryAcquireShared','取得许可',707],'shared-release':['releaseShared','归还许可',1145]
   }

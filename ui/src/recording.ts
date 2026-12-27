@@ -1,5 +1,8 @@
 import type { LabEvent, Lesson, Variables } from './types'
 import {poolError,poolDefaults,type Preset,type PoolConfig} from './models/pool'
+import {isCollectionId,isCollectionView} from './lessons/collectionModel'
+import {isJvmView} from './lessons/jvmModel'
+import catalog from '../../catalog.json'
 
 export type Sample = {
   atMs: number; heapUsed: number; heapCommitted: number; nonHeapUsed: number; threads: number
@@ -23,7 +26,8 @@ export type Run = {
 }
 export type ManifestRecord = {id:string;key:string;file:string;sha256:string;bytes:number;eventCount:number;durationMs:number}
 export type Manifest = {schema:1;startedAt:string;recorder:string;origin:string;records:ManifestRecord[]}
-export const byteSize = (n:number) => n < 1024 ? n + ' B' : n < 1024*1024 ? (n/1024).toFixed(1) + ' KiB' : (n/1048576).toFixed(1) + ' MiB'
+export const byteSize = (n:number) => n < 1024 ? n + ' B' : n < 1024*1024 ? (n/1024).toFixed(1) + ' KiB' :
+  n<1073741824?(n/1048576).toFixed(1) + ' MiB':(n/1073741824).toFixed(1)+' GiB'
 export const time = (ms:number) => ms < 1000 ? ms.toFixed(1) + ' ms' : (ms/1000).toFixed(2) + ' s'
 export const runKey = (id:string, preset:string) => id === 'pool' ? 'pool-' + preset : id
 
@@ -41,6 +45,10 @@ const finite = (x:unknown):x is number => typeof x === 'number' && Number.isFini
 const str = (x:unknown):x is string => typeof x === 'string'
 const strings = (x:unknown) => Array.isArray(x) && x.every(str)
 const scalarMap = (x:unknown):x is Variables => object(x) && Object.values(x).every(v=>str(v)||finite(v)||typeof v==='boolean')
+const positive=(x:unknown)=>finite(x)&&x>0
+const nonnegative=(x:unknown)=>finite(x)&&x>=0
+const simulationOnly=new Set(catalog.simulation)
+const jvmExperiments=new Set(catalog.jvm)
 
 function validateTree(value:unknown, depth=0) {
   if (depth > 24) throw new Error('记录结构过深')
@@ -58,9 +66,15 @@ export function readRecording(data:unknown, ids:Set<string>, fromFile=false): Ru
   validateTree(data)
   if (!object(data) || data.schema!==1 || !str(data.runId) || !str(data.experimentId) || !ids.has(data.experimentId)
     || !scalarMap(data.options) || data.status!=='completed' || !Array.isArray(data.events) || !data.events.length
-    || data.events.length>1500 || data.eventCount!==data.events.length || !finite(data.durationMs)
+    || data.events.length>1500 || data.eventCount!==data.events.length || !nonnegative(data.durationMs)
     || !str(data.startedAt) || Number.isNaN(Date.parse(data.startedAt)))
     throw new Error('记录版本、实验编号或事件数量不合法')
+  if (simulationOnly.has(data.experimentId)||!['cloud','local','import'].includes(String(data.origin)))
+    throw new Error('只有完整的真实实验记录可以导入')
+  if (data.experimentId!=='pool' && data.options.preset!==undefined)
+    throw new Error('非线程池记录含有场景参数')
+  if (data.experimentId!=='bytecode' && data.options.source!==undefined)
+    throw new Error('只有字节码分析可以携带自定义源代码')
   if(data.experimentId==='pool') {
     const preset=(data.options.preset??'burst') as Preset
     if(typeof preset!=='string'||poolError({...poolDefaults(preset),...data.options} as PoolConfig))throw new Error('回放线程池参数无效')
@@ -71,6 +85,8 @@ export function readRecording(data:unknown, ids:Set<string>, fromFile=false): Ru
     if (!object(e) || e.seq!==i+1 || !finite(e.atMs) || e.atMs < lastTime || !str(e.message) || !str(e.actor)
       || !str(e.kind) || !scalarMap(e.vars) || !object(e.threads) || !Object.values(e.threads).every(str) ||
       !finite(e.line) || !Number.isInteger(e.line) || e.line<0) throw new Error('无效事件 #' + (i+1))
+    if(fromFile && isCollectionId(data.experimentId) && !isCollectionView(e.view,data.experimentId))
+      throw new Error('集合快照无效')
     if(fromFile && data.experimentId==='pool'){
       const v=e.view
       const id=(n:unknown)=>finite(n)&&Number.isInteger(n)&&n>0&&n<=32
@@ -78,7 +94,7 @@ export function readRecording(data:unknown, ids:Set<string>, fromFile=false): Ru
         !v.workers.every(w=>object(w)&&str(w.name)&&(w.task===null||id(w.task))&&str(w.state)&&finite(w.uses))||
         ![v.queue,v.completed,v.failed,v.rejected,v.dropped].every(a=>Array.isArray(a)&&a.length<=128&&a.every(id))||
         ![v.task,v.callerTask].every(t=>t===null||id(t))||
-        ![e.vars.active,e.vars.queued,e.vars.max,e.vars.core,e.vars.taskCount,e.vars.avgWaitMs,e.vars.throughput,e.vars.queueCapacity].every(finite))
+        ![e.vars.active,e.vars.queued,e.vars.max,e.vars.core,e.vars.taskCount,e.vars.avgWaitMs,e.vars.throughput,e.vars.queueCapacity].every(nonnegative))
         throw new Error('线程池记录缺少有效快照')
     }
     if(fromFile&&data.experimentId==='cas'){
@@ -90,15 +106,26 @@ export function readRecording(data:unknown, ids:Set<string>, fromFile=false): Ru
       const v=e.view
       if(!object(v)||!finite(v.state)||!(v.owner===null||str(v.owner))||!strings(v.queue)||!strings(v.condition))throw new Error('同步队列快照无效')
     }
+    // Limit and recovery events deliberately carry scalar data only. No object graph
+    // is allocated for the failure frame immediately after an OOM or stack overflow.
+    const scalarFailure=e.view===undefined&&(data.experimentId==='oom'&&e.kind==='oom-caught'||
+      data.experimentId==='stack-overflow'&&['stack-limit','stack-overflow','stack-recovered'].includes(e.kind))
+    if(fromFile&&!scalarFailure&&(jvmExperiments.has(data.experimentId)||e.kind==='jfr')) {
+      if (!isJvmView(e.view))throw new Error(e.kind==='jfr'?'JFR 事件格式无效':'JVM 快照无效')
+      if ((e.kind==='jfr')!==(e.view.type==='jfr')||e.kind==='jfr'&&!['jit','g1'].includes(data.experimentId))
+        throw new Error('JFR 事件与专题不匹配')
+    }
     lastTime=e.atMs
   }
   const env = data.environment, lim = data.limits
   if (!object(env) || ![env.os,env.osVersion,env.arch,env.java,env.vendor,env.vm].every(str) ||
-    !finite(env.processors) || !finite(env.heapMaxBytes) || !strings(env.flags) || !strings(env.collectors)
+    !positive(env.processors) || !positive(env.heapMaxBytes) || !strings(env.flags) || !strings(env.collectors)
     || ![env.recorder,env.cpuModel,env.zone,env.commit,env.workflow].every(v=>v===undefined||str(v))
-    || !object(lim) || ![lim.heapMb,lim.workers,lim.timeoutMs,lim.bytes].every(finite)) throw new Error('执行环境信息缺失')
+    || !(env.memoryLimitBytes===undefined||positive(env.memoryLimitBytes))
+    || !object(lim) || ![lim.heapMb,lim.workers,lim.timeoutMs,lim.bytes].every(positive)) throw new Error('执行环境信息缺失')
   if (!Array.isArray(data.samples) || !data.samples.every(s=>object(s) &&
-      [s.atMs,s.heapUsed,s.heapCommitted,s.nonHeapUsed,s.threads,s.peak,s.daemon,s.classes,s.gcCount,s.gcMs].every(finite))
+      [s.atMs,s.heapUsed,s.heapCommitted,s.nonHeapUsed,s.threads,s.peak,s.daemon,s.classes,s.gcCount,s.gcMs].every(finite)
+      && (s.cpuMs===undefined||finite(s.cpuMs)))
     || !Array.isArray(data.gc) || !data.gc.every(g=>object(g) && str(g.raw) && [g.uptimeMs,g.id,g.before,g.after,g.pauseMs].every(v=>v===undefined||finite(v)) &&
       (g.phase===undefined || (str(g.phase) && [g.pauseMs,g.before,g.after,g.capacity].every(finite))))
     || !strings(data.diagnostics)) throw new Error('监测记录格式不正确')
@@ -167,13 +194,21 @@ export async function importRecords(file:File, ids:Set<string>):Promise<Map<stri
     for (let i=0;i<raw.length;i+=8192) stream.push(raw.subarray(i,i+8192),i+8192>=raw.length)
     const index = entries.get('index.json')
     if (!index) throw new Error('压缩包缺少 index.json')
-    const list:Manifest=JSON.parse(new TextDecoder().decode(index))
-    if (list.schema!==1||!Array.isArray(list.records)||list.records.length>119) throw new Error('无效的回放索引')
+    const list:Manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(index))
+    if (!list||list.schema!==1||!Array.isArray(list.records)||list.records.length>119) throw new Error('无效的回放索引')
+    const filenames=new Set<string>()
     for (const entry of list.records) {
+      if (!entry||!str(entry.key)||!str(entry.id)||entry.file!==entry.key+'.json'||!ids.has(entry.id)||filenames.has(entry.file))
+        throw new Error('回放索引的文件名或实验编号无效')
+      filenames.add(entry.file)
       const data=entries.get(entry.file)
-      if (!data || await digest(data.buffer as ArrayBuffer)!==entry.sha256) throw new Error('文件完整性检查失败')
+      if (!data || data.byteLength!==entry.bytes || await digest(data.buffer as ArrayBuffer)!==entry.sha256) throw new Error('文件完整性检查失败')
       parse(data)
+      const decoded=records.get(entry.key)
+      if(!decoded||decoded.experimentId!==entry.id||decoded.eventCount!==entry.eventCount||decoded.durationMs!==entry.durationMs)
+        throw new Error('回放索引与实际事件不一致')
     }
+    if(filenames.size!==entries.size-1)throw new Error('压缩包存在未列入索引的记录')
   }
   if (!records.size) throw new Error('文件中没有完整记录')
   return records
