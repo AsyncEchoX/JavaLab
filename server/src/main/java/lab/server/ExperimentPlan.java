@@ -75,6 +75,8 @@ record ExperimentPlan(String id, String group, Map<String, Object> options) {
 
     static String jdkTool(String tool) {
         boolean windows = System.getProperty("os.name").startsWith("Windows");
-        return Path.of(System.getProperty("java.home"), "bin", tool + (windows ? ".exe" : "")).toString();
+        // Preserve the ASCII launcher alias supplied by Electron on non-ANSI Windows paths.
+        String home = System.getProperty("lab.runtime", System.getProperty("java.home"));
+        return Path.of(home, "bin", tool + (windows ? ".exe" : "")).toString();
     }
 }

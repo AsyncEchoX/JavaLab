@@ -22,6 +22,9 @@ function Test-JavaLab([string] $Folder, [string] $Variant) {
     foreach ($name in @("java","javac","javap","jcmd","jfr")) {
         if (!(Test-Path (Join-Path $Folder "resources/runtime/bin/$name.exe"))) { throw "Missing $name" }
     }
+    foreach ($dll in @("java.dll","jli.dll","server/jvm.dll")) {
+        if (!(Test-Path (Join-Path $Folder "resources/runtime/bin/$dll"))) { throw "Missing $dll" }
+    }
     # Verify that a computer with no configured Java can use the shipped runtime.
     $jdk = $env:JAVA_HOME
     $oldPath = $env:Path

@@ -36,6 +36,8 @@ jobs:
           google-chrome --version
       - name: Test and assemble the isolated worker and server
         run: ./gradlew --no-daemon test installDist
+      - name: Check local sessions, shutdown and interrupted runs
+        run: node scripts/check-runtime.mjs
       - name: Stress WebSocket sessions, cancellation and recovery
         run: node scripts/stress.mjs
       - name: Capture fresh real JVM events and verify lessons
@@ -74,9 +76,32 @@ jobs:
             artifacts/screenshots/*.png
           if-no-files-found: warn
 
+  windows-paths:
+    name: Windows · JDK in a non-ANSI directory
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node scripts/check-windows-paths.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: JavaLab-Windows-paths
+          path: artifacts/windows-paths.json
+          if-no-files-found: error
+
   windows:
     name: Windows · build, install and launch x64
-    needs: linux
+    needs: [linux, windows-paths]
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -96,6 +121,8 @@ jobs:
       - name: Run Windows JVM, process and SQLite tests
         shell: bash
         run: ./gradlew --no-daemon test installDist
+      - name: Check local sessions, shutdown and interrupted runs
+        run: node scripts/check-runtime.mjs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: JavaLab-Linux

@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
+import {windowsPaths} from '../desktop/windows-paths.cjs'
 import { resolve, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -11,21 +12,24 @@ export const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', p
 
 export async function startBackend({ data = resolve(root, '.cache', 'dev'), recordings = resolve(root, 'recordings') } = {}) {
   const token = randomBytes(32).toString('hex')
-  const lib = resolve(root, 'server/build/install/server/lib')
+  mkdirSync(data,{recursive:true})
+  const paths=windowsPaths()
+  const base=paths.map(root)
+  const lib = resolve(base, 'server/build/install/server/lib')
   if (!existsSync(lib)) throw new Error('请先执行 gradlew installDist')
   const child = spawn(java, [
     '-XX:ActiveProcessorCount=4', '-Xms24m', '-Xmx160m', '-Dfile.encoding=UTF-8',
-    '-Dlab.parent=true', '-Dlab.data=' + data, '-Dlab.recordings=' + recordings,
-    '-Dlab.ui=' + resolve(root,'dist'), '-Dlab.worker=' + resolve(root,'worker/build/install/worker/lib'),
+    '-Dlab.parent=true', '-Dlab.data=' + paths.map(data), '-Dlab.recordings=' + paths.map(recordings),
+    '-Dlab.ui=' + resolve(base,'dist'), '-Dlab.worker=' + resolve(base,'worker/build/install/worker/lib'),
     '-cp', join(lib, '*'), 'lab.server.JavaLab'
   ], { env: { ...process.env, JAVALAB_SESSION: token }, cwd: root, windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] })
   let stopPromise
   const close = () => stopPromise ??= (async () => {
-    if (child.exitCode !== null) return
+    if (child.exitCode !== null || child.signalCode || !child.pid) { paths.close(); return }
     const exit = once(child, 'exit')
     child.stdin.end()
     const kill = setTimeout(() => child.kill(), 6000)
-    try { await exit } finally { clearTimeout(kill) }
+    try { await exit } finally { clearTimeout(kill); paths.close() }
   })()
   try {
     const port = await new Promise((accept, reject) => {

@@ -7,6 +7,7 @@ const path = require('node:path')
 const { createInterface } = require('node:readline')
 const { once } = require('node:events')
 const { setTimeout: delay } = require('node:timers/promises')
+const {windowsPaths}=require('./windows-paths.cjs')
 
 const smoke = process.argv.includes('--smoke-test')
 const root = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '..')
@@ -17,6 +18,7 @@ if (smoke) {
 }
 const userData=app.getPath('userData')
 mkdirSync(userData,{recursive:true})
+const paths=windowsPaths([userData])
 const token=randomBytes(32).toString('hex')
 let child, win, origin, quitting=false, smokeStarted=false, smokeTimer, shutdown
 const logFile=path.join(smokePath || userData,'startup.log')
@@ -44,20 +46,25 @@ function cleanEnv() {
 
 function startServer() {
   const osJava=process.platform==='win32'?'java.exe':'java'
-  const java=app.isPackaged?path.join(root,'runtime','bin',osJava):process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',osJava):osJava
-  const lib=name=>app.isPackaged?path.join(root,name,'lib'):path.join(root,name,'build','install',name,'lib')
-  for(const file of [lib('worker'),lib('server'),path.join(root,'dist','index.html'),path.join(root,'recordings','index.json')]){
+  const resources=paths.map(root)
+  const data=paths.map(userData)
+  const jdk=app.isPackaged?path.join(resources,'runtime'):process.env.JAVA_HOME&&paths.map(process.env.JAVA_HOME)
+  const java=jdk?path.join(jdk,'bin',osJava):osJava
+  const lib=name=>app.isPackaged?path.join(resources,name,'lib'):path.join(resources,name,'build','install',name,'lib')
+  for(const file of [lib('worker'),lib('server'),path.join(resources,'dist','index.html'),path.join(resources,'recordings','index.json')]){
     if(!existsSync(file))throw new Error('未找到应用资源 '+file)
   }
+  if(app.isPackaged&&process.platform==='win32'&&!existsSync(path.join(jdk,'bin','java.dll')))throw new Error('随附 JDK 缺少 java.dll')
   const args=[
     '-Xms24m','-Xmx160m','-XX:ActiveProcessorCount=4','-Djava.awt.headless=true',
     '-Dfile.encoding=UTF-8','-Dstdout.encoding=UTF-8','-Dstderr.encoding=UTF-8','-Dspring.config.location=classpath:/application.properties',
-    '-Dlab.data='+userData,'-Dlab.ui='+path.join(root,'dist'),'-Dlab.worker='+lib('worker'),
-    '-Dlab.recordings='+path.join(root,'recordings'),'-Dlab.parent=true',
+    ...(jdk?['-Dlab.runtime='+jdk]:[]),
+    '-Dlab.data='+data,'-Dlab.ui='+path.join(resources,'dist'),'-Dlab.worker='+lib('worker'),
+    '-Dlab.recordings='+path.join(resources,'recordings'),'-Dlab.parent=true',
     '-cp',path.join(lib('server'),'*'),'lab.server.JavaLab'
   ]
   return new Promise((ok,fail)=>{
-    child=spawn(java,args,{cwd:userData,env:cleanEnv(),windowsHide:true,stdio:['pipe','pipe','pipe']})
+    child=spawn(java,args,{cwd:data,env:cleanEnv(),windowsHide:true,stdio:['pipe','pipe','pipe']})
     const timer=setTimeout(()=>fail(new Error('本机服务启动超时')),45000)
     child.once('error',e=>{clearTimeout(timer);fail(e)})
     child.on('exit',code=>{
@@ -88,6 +95,7 @@ async function exit(code) {
       await ended
       clearTimeout(force)
     }
+    paths.close()
     app.exit(code)
   })()
   return shutdown

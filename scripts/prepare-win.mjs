@@ -9,7 +9,7 @@ assert.match(release,/JAVA_VERSION="21[."]/)
 assert.match(release,/OS_NAME="Windows"/i)
 assert.match(release,/OS_ARCH="(amd64|x86_64|x64)"/)
 const dest=resolve('runtime')
-const expected=['bin/java.exe','bin/javac.exe','bin/javap.exe','bin/jcmd.exe','bin/jfr.exe','bin/server/jvm.dll','lib/modules','lib/src.zip','lib/ct.sym','legal/java.base/LICENSE']
+const expected=['bin/java.exe','bin/java.dll','bin/jli.dll','bin/javac.exe','bin/javap.exe','bin/jcmd.exe','bin/jfr.exe','bin/server/jvm.dll','lib/modules','lib/src.zip','lib/ct.sym','legal/java.base/LICENSE']
 for (const rel of expected) await access(join(source,rel))
 try {
   const info=await stat(dest)
