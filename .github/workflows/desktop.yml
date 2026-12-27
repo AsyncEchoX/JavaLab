@@ -1,0 +1,203 @@
+name: JavaLab Desktop
+on:
+  push:
+    branches: [main, 'dev/**']
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux · experiments, replay and UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install Chinese fonts for screenshots
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          google-chrome --version
+      - name: Test and assemble the isolated worker and server
+        run: ./gradlew --no-daemon test installDist
+      - name: Check local sessions, shutdown and interrupted runs
+        run: node scripts/check-runtime.mjs
+      - name: Stress WebSocket sessions, cancellation and recovery
+        run: node scripts/stress.mjs
+      - name: Capture fresh real JVM events and verify lessons
+        run: |
+          npm run record
+          node scripts/verify-lessons.mjs --write
+      - name: Type check, build and test the renderer
+        run: |
+          mkdir -p artifacts
+          npm run build
+          node --test scripts/window.test.mjs
+          npm test -- --reporter=json --outputFile="$GITHUB_WORKSPACE/artifacts/frontend.json"
+      - name: Run interactive browser tests and capture screenshots
+        run: |
+          npm run smoke
+          node scripts/evidence.mjs --linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: JavaLab-Linux
+          path: |
+            dist/
+            recordings/
+            EXPERIMENT_COVERAGE.md
+            artifacts/browser-smoke.json
+            artifacts/linux.json
+            artifacts/stress.json
+            artifacts/screenshots/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: JavaLab-Linux-tests
+          path: |
+            server/build/test-results/test/*.xml
+            worker/build/test-results/test/*.xml
+            artifacts/frontend.json
+            artifacts/screenshots/*.png
+          if-no-files-found: warn
+
+  windows-paths:
+    name: Windows · JDK in a non-ANSI directory
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node scripts/check-windows-paths.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: JavaLab-Windows-paths
+          path: artifacts/windows-paths.json
+          if-no-files-found: error
+
+  windows:
+    name: Windows · build, install and launch x64
+    needs: [linux, windows-paths]
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Run Windows JVM, process and SQLite tests
+        shell: bash
+        run: ./gradlew --no-daemon test installDist
+      - name: Check local sessions, shutdown and interrupted runs
+        run: node scripts/check-runtime.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: JavaLab-Linux
+          path: .
+      - name: Bundle Windows JDK, diagnostics and offline source
+        run: npm run prepare:win
+      - name: Create Windows NSIS installer and portable ZIP
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run package:win
+      - name: Launch portable and installed builds on Windows
+        shell: pwsh
+        run: ./scripts/smoke-windows.ps1
+      - name: Assemble verified delivery with report and checksums
+        run: npm run deliver
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: JavaLab-Windows-x64
+          path: release/artifacts/*
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: JavaLab-Windows-tests
+          path: |
+            server/build/test-results/test/*.xml
+            worker/build/test-results/test/*.xml
+            artifacts/windows-*/*.json
+            artifacts/windows-*/*.png
+            artifacts/windows-*/startup.log
+            release/artifacts/JavaLab-Source.zip
+            release/artifacts/Experiment-Recordings.zip
+            release/artifacts/TEST_REPORT.md
+            release/artifacts/SHA256SUMS.txt
+          if-no-files-found: warn
+
+  audit:
+    name: Recheck packaged code, x64 runtime and replay files on Linux
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: JavaLab-Windows-x64
+          path: release/artifacts
+      - name: Verify the downloaded Windows binaries, sources and recordings
+        run: python3 scripts/audit-package.py release/artifacts "$GITHUB_SHA"
+
+  publish:
+    name: Publish the verified tag
+    needs: audit
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: JavaLab-Windows-x64
+          path: files
+      - name: Verify and publish the six release files
+        working-directory: files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha256sum --strict --check SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "JavaLab $GITHUB_REF_NAME · Windows x64" --notes-file TEST_REPORT.md \
+            JavaLab-Setup-x64.exe JavaLab-Portable-x64.zip JavaLab-Source.zip \
+            Experiment-Recordings.zip TEST_REPORT.md SHA256SUMS.txt
