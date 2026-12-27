@@ -66,6 +66,22 @@ describe('JVM 实验画面', () => {
     expect(html).toContain('&lt;img')
     expect(html).not.toContain('<img')
     expect(table([{ ...event, view: { type: 'jfr', events: [{}] } }])).toContain('没有 JFR 详情')
+    const invalid = [ { ...row, start: 'not a date' }, { ...row, durationMs: -1 } ]
+    for (const data of invalid)
+      expect(table([{ ...event, view: { type: 'jfr', events: [data] } }])).toContain('没有 JFR 详情')
+  })
+  it('JFR 按完整 GC 编号筛选，兼容未记录编译成败的回放', () => {
+    const g1 = recording('g1')
+    expect(display('g1', g1, g1.length - 1)).toContain('aria-label="GC 编号"')
+    const base = recording('jit').at(-1)!
+    const row = { name: 'jdk.Compilation', start: '2026-01-02T03:04:05.006Z',
+      durationMs: 0.001, detail: 'lab.worker.JvmDiagnostics.hot · c1 · level 3 · 312 B' }
+    const legacy = { ...base, vars: { hotCompilations: 1, recorded: 1 }, view: { type: 'jfr', events: [row] } }
+    const current = { ...legacy, vars: { ...legacy.vars, selection: 'hot-first', hotSucceeded: 0 },
+      view: { type: 'jfr', events: [{ ...row, detail: 'lab.worker.JvmDiagnostics.hot · 编译失败 · c2' }] } }
+    expect(display('jit', [legacy], 0)).toContain('未保存成功标记')
+    expect(display('jit', [current], 0)).toContain('hot 编译尝试 1 次 · 成功 0 次')
+    expect(display('jit', [current], 0)).not.toContain('未保存成功标记')
   })
   it('编译诊断内容即使含标签也仅渲染为文本', () => {
     const event = { ...recording('bytecode')[0], view: {

@@ -11,6 +11,7 @@ import java.lang.management.ManagementFactory;
 import java.lang.ref.Reference;
 import java.nio.file.Files;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 
 /** Low-power observations of the child VM. Pool snapshots are sequential, not atomic. */
@@ -199,7 +200,9 @@ final class JvmDiagnostics {
     private static void readRecording(java.nio.file.Path file, boolean jit, Trace t) throws IOException {
         var priority = new ArrayList<JfrRow>();
         var others = new ArrayList<JfrRow>();
-        int seen = 0, target = 0;
+        Comparator<JfrRow> byStart = Comparator.comparing(row -> Instant.parse(row.start()));
+        var recentGc = new PriorityQueue<>(byStart);
+        int seen = 0, target = 0, succeeded = 0, unknown = 0;
         try (var events = new RecordingFile(file)) {
             while (events.hasMoreEvents()) {
                 RecordedEvent event = events.readEvent();
@@ -213,26 +216,48 @@ final class JvmDiagnostics {
                     String owner = method == null ? "?" : method.getType().getName();
                     String member = method == null ? "?" : method.getName();
                     relevant = owner.equals(JvmDiagnostics.class.getName()) && member.equals("hot");
-                    if (relevant) target++;
-                    detail = owner + "." + member + " · " + event.getString("compiler")
+                    // JDK 21+35 calls this field "succeded" in HotSpot's JFR metadata.xml.
+                    Boolean success = null;
+                    if (event.hasField("succeded")) success = event.getBoolean("succeded");
+                    else if (event.hasField("succeeded")) success = event.getBoolean("succeeded");
+                    if (relevant) {
+                        target++;
+                        if (success == null) unknown++;
+                        else if (success) succeeded++;
+                    }
+                    detail = JvmCompiler.shortText(owner + "." + member, 88)
+                            + " · " + (success == null ? "结果未提供" : success ? "编译成功" : "编译失败")
+                            + " · " + event.getString("compiler")
                             + " · level " + event.getShort("compileLevel") + " · " + event.getLong("codeSize") + " B";
                 } else {
                     detail = gcDetail(event);
                 }
-                var items = relevant ? priority : others;
-                if (items.size() < MAX_JFR_ROWS)
-                    items.add(new JfrRow(name, event.getStartTime().toString(),
-                            event.getDuration().toNanos() / 1_000_000d, JvmCompiler.shortText(detail, 180)));
+                var row = new JfrRow(name, event.getStartTime().toString(),
+                        event.getDuration().toNanos() / 1_000_000d, JvmCompiler.shortText(detail, 180));
+                if (jit) {
+                    var items = relevant ? priority : others;
+                    if (items.size() < MAX_JFR_ROWS) items.add(row);
+                } else {
+                    // RecordingFile iteration order is not chronological. Keep the end of the
+                    // experiment in view, including its final explicit GC request when observed.
+                    recentGc.offer(row);
+                    if (recentGc.size() > MAX_JFR_ROWS) recentGc.poll();
+                }
             }
         }
-        priority.addAll(others.subList(0, Math.min(others.size(), MAX_JFR_ROWS - priority.size())));
-        priority.sort(Comparator.comparing(row -> java.time.Instant.parse(row.start())));
+        if (jit) priority.addAll(others.subList(0, Math.min(others.size(), MAX_JFR_ROWS - priority.size())));
+        else priority.addAll(recentGc);
+        priority.sort(byStart);
         String message = "JFR 匹配 " + seen + " 条，展示 " + priority.size() + " 条" +
-                (jit ? "，其中 hot 的编译事件共 " + target + " 条" : "，按实际开始时间排序");
+                (jit ? "，其中 hot 的编译尝试共 " + target + " 次" : "，按实际开始时间排序");
         Map<String, Object> vars = new LinkedHashMap<>();
         vars.put("recorded", seen);
         vars.put("displayed", priority.size());
-        if (jit) vars.put("hotCompilations", target);
+        vars.put("selection", jit ? "hot-first" : "latest");
+        if (jit) {
+            vars.put("hotCompilations", target);
+            if (unknown == 0) vars.put("hotSucceeded", succeeded);
+        }
         t.event("jfr", "JFR", message, 0, vars, Trace.states(Thread.currentThread()),
                 Map.of("type", "jfr", "events", priority));
     }

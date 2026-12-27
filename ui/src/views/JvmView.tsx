@@ -10,13 +10,24 @@ import './jvm.css'
 type Props = VisualProps & { seek?: (index: number) => void }
 const bytes = (value: unknown) => typeof value === 'number' && value >= 0 ? byteSize(value) : '—'
 
-function JfrRows({ rows, count }: { rows: JfrRow[]; count: number }) {
+// Older recordings carry the GC identifier in the diagnostic text. Parse the
+// exact number so GC #1 cannot also select #10, #11 and unrelated time fields.
+const gcNumber = (row: JfrRow) => /^GC #(\d+)\b/.exec(row.detail)?.[1]
+
+function JfrRows({ rows, event }: { rows: JfrRow[]; event: LabEvent }) {
   const [search, setSearch] = useState('')
   const [type, setType] = useState('')
+  const [gc, setGc] = useState('')
+  const count = Number(event.vars.recorded)
+  const selection = event.vars.selection
   const names = [...new Set(rows.map(r => r.name))]
+  const gcIds = [...new Set(rows.map(gcNumber).filter((id): id is string => !!id))].sort((a, b) => Number(a) - Number(b))
   const term = search.trim().toLocaleLowerCase()
   const matches = rows.filter(r => (!type || r.name === type)
+    && (!gc || gcNumber(r) === gc)
     && (r.name + ' ' + r.detail + ' ' + r.start).toLocaleLowerCase().includes(term))
+  const legacy = names.includes('jdk.Compilation') && !selection
+  const clipped = count > rows.length
   return <div className="jv-jfr">
     <div className="jv-jfr-filters">
       <label><Search size={14}/><input aria-label="筛选 JFR 事件" value={search} placeholder="方法名、GC 编号、原因"
@@ -25,9 +36,17 @@ function JfrRows({ rows, count }: { rows: JfrRow[]; count: number }) {
         <option value="">全部类型</option>
         {names.map(name => <option key={name} value={name}>{name.replace(/^jdk\./, '')}</option>)}
       </select>}
+      {gcIds.length > 0 && <select aria-label="GC 编号" value={gc} onChange={e => setGc(e.target.value)}>
+        <option value="">全部 GC</option>
+        {gcIds.map(id => <option key={id} value={id}>GC #{id}</option>)}
+      </select>}
       <span>{matches.length} / {rows.length} 条</span>
     </div>
-    {count > rows.length && <div className="jv-note">录制窗口内匹配 {count} 条，显示受限的 {rows.length} 条详情。</div>}
+    {(clipped || legacy) && <div className="jv-note">
+      {clipped && <>匹配 {count} 条，保留{selection === 'latest' ? '最近 ' : ' '}{rows.length} 条详情。
+        {gcIds.length > 0 && '编号可能不全，可对照 GC 日志。'}</>}
+      {legacy && '本记录仅统计编译尝试，未保存成功标记。'}
+    </div>}
     {matches.length ? <div className="jv-table-wrapper">
       <table>
         <thead><tr><th>开始时间 · UTC</th><th>时长 / ms</th><th>事件与详情</th></tr></thead>
@@ -45,8 +64,8 @@ function JfrRows({ rows, count }: { rows: JfrRow[]; count: number }) {
 export function JfrTable({ events }: { events: LabEvent[] }) {
   const event = events.findLast(e => e.kind === 'jfr')
   const view = event?.view
-  return isJvmView(view) && view.type === 'jfr'
-    ? <JfrRows rows={view.events} count={Number(event?.vars.recorded) || view.events.length}/>
+  return event && isJvmView(view) && view.type === 'jfr'
+    ? <JfrRows key={view.events[0]?.name + '/' + view.events[0]?.start} rows={view.events} event={event}/>
     : <div className="jv-note jv-jfr-empty">本段没有 JFR 详情。G1 和 JIT 在录制结束后提供事件表。</div>
 }
 
@@ -235,8 +254,9 @@ function Body(props: Props) {
     case 'jit': return <JitDiagram {...props}/>
     case 'jfr': return <>
       <div className="jv-top"><b><Activity size={15}/>JFR 事件</b>
-        <span>{event.vars.hotCompilations !== undefined ? 'hot 编译记录 ' + event.vars.hotCompilations + ' 条' : '按开始时间排列'}</span></div>
-      <JfrRows rows={v.events} count={Number(event.vars.recorded) || v.events.length}/>
+        <span>{event.vars.hotCompilations !== undefined ? 'hot 编译尝试 ' + event.vars.hotCompilations + ' 次'
+          + (event.vars.hotSucceeded !== undefined ? ' · 成功 ' + event.vars.hotSucceeded + ' 次' : '') : '按开始时间排列'}</span></div>
+      <JfrRows rows={v.events} event={event}/>
     </>
   }
 }

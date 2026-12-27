@@ -16,6 +16,7 @@ import org.openjdk.jol.info.ClassLayout;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -169,7 +170,22 @@ class JvmLabTest {
                 if (id.equals("gc-roots")) {
                     assertEquals(2, data.get(0).at("/vars/strongPaths").asInt());
                     assertEquals(1, data.get(2).at("/vars/strongPaths").asInt());
+                    assertFalse(data.get(2).at("/vars/weakCleared").asBoolean(), "reachabilityFence 后置保活");
                     assertEquals(0, end.at("/vars/strongPaths").asInt());
+                    for (var frame : data) {
+                        int strong = 0;
+                        boolean weak = false, notification = false;
+                        for (var edge : frame.at("/view/edges")) {
+                            switch (edge.get("kind").asText()) {
+                                case "strong" -> strong++;
+                                case "weak" -> weak = true;
+                                case "queue" -> notification = true;
+                            }
+                        }
+                        assertEquals(strong, frame.at("/vars/strongPaths").intValue());
+                        assertEquals(!weak, frame.at("/vars/weakCleared").booleanValue());
+                        assertEquals(notification, frame.at("/vars/dequeued").booleanValue());
+                    }
                 }
                 // Explicit collection may be disabled. Never require a successful reclamation.
                 if (end.at("/vars/dequeued").asBoolean()) assertTrue(end.at("/vars/weakCleared").asBoolean());
@@ -191,12 +207,31 @@ class JvmLabTest {
                 assertEquals("jfr", end.get("kind").asText());
                 var rows = end.at("/view/events");
                 assertEquals(end.at("/vars/displayed").asInt(), rows.size());
-                assertTrue(rows.size() <= 100);
+                assertEquals(Math.min(100, end.at("/vars/recorded").intValue()), rows.size());
                 if (id.equals("g1")) assertTrue(rows.size() > 0);
+                assertEquals(id.equals("g1") ? "latest" : "hot-first", end.at("/vars/selection").textValue());
+                var previous = Instant.MIN;
+                int attempts = 0, success = 0;
                 for (var row : rows) {
                     assertTrue(row.get("durationMs").asDouble() >= 0);
                     assertTrue(row.get("name").asText().startsWith("jdk."));
-                    assertNotNull(java.time.Instant.parse(row.get("start").asText()));
+                    var when = Instant.parse(row.get("start").asText());
+                    assertFalse(when.isBefore(previous));
+                    previous = when;
+                    String detail = row.path("detail").asText();
+                    if (id.equals("jit")) {
+                        assertEquals("jdk.Compilation", row.path("name").asText());
+                        assertTrue(detail.contains(" · 编译成功 · ") || detail.contains(" · 编译失败 · "), detail);
+                        if (detail.startsWith("lab.worker.JvmDiagnostics.hot · ")) {
+                            attempts++;
+                            if (detail.contains(" · 编译成功 · ")) success++;
+                        }
+                    } else assertTrue(detail.startsWith("GC #"));
+                }
+                if (id.equals("jit")) {
+                    int total = end.at("/vars/hotCompilations").intValue();
+                    assertEquals(Math.min(total, 100), attempts);
+                    if (total <= 100) assertEquals(success, end.at("/vars/hotSucceeded").intValue());
                 }
             }
             case "oom" -> {

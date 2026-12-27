@@ -161,7 +161,8 @@ export function isJvmView(v: unknown): v is JvmViewData {
         && list(v.collectors, 16) && v.collectors.every(c => obj(c) && str(c.name) && num(c.count) && num(c.timeMs))
     case 'jfr':
       return list(v.events, 100) && v.events.every(r => obj(r) && str(r.name) && str(r.start)
-        && num(r.durationMs) && str(r.detail))
+        && r.start.endsWith('Z') && Number.isFinite(Date.parse(r.start))
+        && num(r.durationMs) && r.durationMs >= 0 && str(r.detail))
     case 'jit':
       return nat(v.round, 8)
     case 'bytecode':

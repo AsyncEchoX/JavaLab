@@ -130,7 +130,7 @@ export const memoryLessons: Lesson[] = [
     id: 'g1', group: 'jvm', title: 'G1 与 JFR 事件',
     summary: '从十轮数组分配走到 GC 请求，在 JFR 表中选一个 GC 编号，核对原因、停顿和回收前后堆使用量。',
     reference: hotspot('gc/g1/g1CollectedHeap.cpp', 1731, 'G1CollectedHeap::collect'),
-    resource: '子 JVM 使用 G1 与 JFR。累计数组载荷约 45 MiB，JFR 文件上限 8 MiB，界面展示最多 100 条匹配详情及总数。',
+    resource: '子 JVM 使用 G1 与 JFR。累计数组载荷约 45 MiB，JFR 录制上限设为 8 MiB。列表最多保留 100 条匹配详情，部分 GC 编号可能缺少前后事件，可再核对 GC 日志。',
     source: allocation,
     steps: [
       step(3, '将堆看作若干同等大小的 Region，角色可变。', { '区域': '空闲' }, stage(g1, 0, 'Region')),
@@ -239,12 +239,12 @@ class Cache { // 应用类加载器在整个实验中存活
   },
   {
     id: 'jit', group: 'jvm', title: 'JIT 即时编译',
-    summary: '反复调用 hot，比较编译时间累计值，在 JFR 中搜索 hot，查看本次是否发生编译及对应级别。',
+    summary: '反复调用 hot，比较编译时间累计值，在 JFR 中搜索 JvmDiagnostics.hot，查看编译器、级别和尝试结果。',
     reference: {
       path: 'https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.management/share/classes/java/lang/management/CompilationMXBean.java#L100',
       symbol: 'CompilationMXBean.getTotalCompilationTime',
     },
-    resource: '共 40 万次轻量整数调用。JFR 显示最多 100 条 jdk.Compilation，优先保留本例 hot 方法相关事件。',
+    resource: '共 40 万次轻量整数调用。JFR 显示最多 100 条 jdk.Compilation，优先保留本例 hot 方法相关事件。示例类为 Warmup，采样代码中的类名是 JvmDiagnostics。',
     source: `class Warmup { // 用一个可重复的纯整数函数观察编译活动
     static int hot(int x) { return (x * 31 + 7) ^ (x >>> 3); } // 每次把上轮结果带入计算
     static volatile int checksum; // 保存可观察结果
@@ -264,7 +264,7 @@ class Cache { // 应用类加载器在整个实验中存活
       step(8, '教学示例假设编译器选择该方法并生成机器码。', { '编译': '一种可能' }, stage(compilation, 2, '编译任务')),
       step(9, '后续调用可能使用编译代码，也可能被内联到调用者。', { '调用次数': 400000 }, stage(compilation, 3, '观察 JFR')),
     ],
-    conclusion: '累计编译时间覆盖整个 JVM 的编译活动，不能直接归因于 hot。只有对应的方法事件才能说明本次录制捕捉到哪次编译，也不能据此得出提速倍数。',
+    conclusion: '累计编译时间覆盖整个 JVM 的编译活动，不能直接归因于 hot。jdk.Compilation 记录编译尝试。判断是否成功要看结果标记，旧回放可能未保存该字段。编译成功也不能说明提速倍数。',
     questions: [
       ['达到某个调用次数就一定会编译吗？', '没有这样的统一保证。分层策略、调用和回边计数、资源限制、内联与编译队列都会影响决策。'],
       ['为什么同一方法可能出现多次编译？', '分层编译可以先采用成本较低的优化，再根据反馈触发更高层级的优化或重新编译。'],
