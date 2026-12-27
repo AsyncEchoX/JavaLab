@@ -22,16 +22,26 @@ function Test-JavaLab([string] $Folder, [string] $Variant) {
     foreach ($name in @("java","javac","javap","jcmd","jfr")) {
         if (!(Test-Path (Join-Path $Folder "resources/runtime/bin/$name.exe"))) { throw "Missing $name" }
     }
+    # Verify that a computer with no configured Java can use the shipped runtime.
+    $jdk = $env:JAVA_HOME
+    $oldPath = $env:Path
     try {
-        Invoke-VerifiedProcess $executable "--smoke-test" 115
+        $env:JAVA_HOME = Join-Path $work "absent-jdk"
+        $env:Path = "$env:WINDIR\System32;$env:WINDIR"
+        Invoke-VerifiedProcess $executable "--smoke-test" 140
         $summary = Get-Content (Join-Path $env:JAVALAB_SMOKE_DIR "smoke.json") -Raw | ConvertFrom-Json
         if ($summary.platform -ne "win32" -or $summary.arch -ne "x64" -or !$summary.cas -or !$summary.pool) {
             throw "Unexpected platform or experiment results"
+        }
+        if ($summary.workerOS -notlike "Windows*" -or $summary.bytecodeResult -ne 42 -or $summary.jfrRows -lt 1 -or $summary.gcRows -lt 1) {
+            throw "Unexpected packaged JVM results"
         }
         if (!(Test-Path (Join-Path $env:JAVALAB_SMOKE_DIR "desktop.png"))) { throw "Missing screenshot" }
         if (!(Select-String -Path $log -Pattern "JAVALAB_DESKTOP_SMOKE_OK" -Quiet)) { throw "Missing completion signal" }
         Write-Host "JavaLab $Variant passed on $([System.Environment]::OSVersion.VersionString)"
     } finally {
+        $env:Path = $oldPath
+        $env:JAVA_HOME = $jdk
         if (Test-Path $log) { Get-Content $log -Tail 30 }
     }
 }

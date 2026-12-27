@@ -2,7 +2,7 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session } = require('electron')
 const { spawn } = require('node:child_process')
 const { randomBytes } = require('node:crypto')
-const { existsSync, mkdirSync, writeFileSync, appendFileSync } = require('node:fs')
+const { existsSync, mkdirSync, writeFileSync, appendFileSync, statSync, renameSync } = require('node:fs')
 const path = require('node:path')
 const { createInterface } = require('node:readline')
 const { once } = require('node:events')
@@ -20,6 +20,7 @@ mkdirSync(userData,{recursive:true})
 const token=randomBytes(32).toString('hex')
 let child, win, origin, quitting=false, smokeStarted=false, smokeTimer, shutdown
 const logFile=path.join(smokePath || userData,'startup.log')
+try { if(statSync(logFile).size>512*1024)renameSync(logFile,logFile+'.1') } catch {}
 function log(message) {
   const text=String(message).replaceAll(token,'[session]').slice(0,2400)
   try { appendFileSync(logFile, new Date().toISOString()+' '+text+'\n') } catch {}
@@ -34,7 +35,8 @@ function trusted(event) {
 function cleanEnv() {
   const env={...process.env, JAVALAB_SESSION:token}
   for(const key of Object.keys(env)) {
-    if (['JAVA_TOOL_OPTIONS','_JAVA_OPTIONS','JDK_JAVA_OPTIONS','CLASSPATH','SPRING_APPLICATION_JSON','SPRING_CONFIG_LOCATION'].includes(key.toUpperCase()))
+    if (/^(SPRING_|SERVER_|LOGGING_|MANAGEMENT_)/i.test(key)||
+        ['JAVA_TOOL_OPTIONS','_JAVA_OPTIONS','JDK_JAVA_OPTIONS','CLASSPATH'].includes(key.toUpperCase()))
       delete env[key]
   }
   return env
@@ -49,7 +51,7 @@ function startServer() {
   }
   const args=[
     '-Xms24m','-Xmx160m','-XX:ActiveProcessorCount=4','-Djava.awt.headless=true',
-    '-Dfile.encoding=UTF-8','-Dstdout.encoding=UTF-8','-Dstderr.encoding=UTF-8',
+    '-Dfile.encoding=UTF-8','-Dstdout.encoding=UTF-8','-Dstderr.encoding=UTF-8','-Dspring.config.location=classpath:/application.properties',
     '-Dlab.data='+userData,'-Dlab.ui='+path.join(root,'dist'),'-Dlab.worker='+lib('worker'),
     '-Dlab.recordings='+path.join(root,'recordings'),'-Dlab.parent=true',
     '-cp',path.join(lib('server'),'*'),'lab.server.JavaLab'
@@ -140,8 +142,48 @@ async function checkDesktop(){
         ;(await wait('[data-testid=start-live]')).click()
         await wait('[data-status=completed][data-origin=local]')
         const result=(await wait('[data-testid=cas-view]')).innerText
-        if(!result.includes('2'))throw new Error('CAS 实验结果异常')
-        return {cas:result}
+        if(document.querySelector('.cmp-value b')?.textContent!=='2')throw new Error('CAS 实验结果异常')
+        const auth={'X-JavaLab-Session':window.javaLab.session,'Content-Type':'application/json'}
+        const api=async(path,body)=>{
+          const r=await fetch('/api/'+path,{method:body?'PUT':'GET',headers:auth,body:body&&JSON.stringify(body)})
+          if(!r.ok)throw new Error('发行包接口验证失败 '+r.status)
+          return r.json()
+        }
+        const {source,version}=await api('source?path=java/util/concurrent/ThreadPoolExecutor.java')
+        if(!source.includes('class ThreadPoolExecutor')||!version.startsWith('21.'))throw new Error('发行包离线源码缺失')
+        const note='Windows 与 Linux 数据库验证'
+        await api('notebook/cas',{note,favorite:true})
+        if((await api('notebook')).cas?.note!==note)throw new Error('发行包 SQLite 读写失败')
+        // Exercise the shipped compiler and Flight Recorder, without relying on JAVA_HOME.
+        const probe=(experimentId,options={})=>new Promise((resolve,reject)=>{
+          const ws=new WebSocket('ws://'+location.host+'/events')
+          const timer=setTimeout(()=>{ws.close();reject(new Error(experimentId+' 发行包验证超时'))},21000)
+          const events=[],gc=[]
+          let environment
+          ws.onopen=()=>ws.send(JSON.stringify({token:window.javaLab.session,experimentId,options}))
+          ws.onmessage=({data:frame})=>{
+            const {type,data}=JSON.parse(frame)
+            if(type==='environment')environment=data
+            if(type==='event')events.push(data)
+            if(type==='gc')gc.push(data)
+            if(type==='end') {
+              clearTimeout(timer)
+              ws.close()
+              if(data.status!=='completed')reject(new Error(experimentId+' '+data.status+' '+data.error))
+              else resolve({events,gc,environment})
+            }
+          }
+          ws.onclose=()=>{clearTimeout(timer);reject(new Error(experimentId+' 验证中断'))}
+        })
+        const compiled=await probe('bytecode',{source:'public class Trial { static int run() { int x=7; return 6*x; } }'})
+        const answer=compiled.events.find(e=>e.kind==='model-complete')?.vars.result
+        const disassembled=compiled.events.some(e=>e.kind==='disassemble'&&e.view.javap.includes('ireturn'))
+        if(Number(answer)!==42||!disassembled)throw new Error('编译与字节码推演失败')
+        const g1=await probe('g1')
+        const jfr=g1.events.find(e=>e.kind==='jfr')?.view.events.length
+        if(!jfr||!g1.gc.some(g=>g.pauseMs!=null))throw new Error('发行包 GC 或 JFR 信息缺失')
+        return {cas:result,database:true,sourceJdk:version,workerJdk:g1.environment.java,workerOS:g1.environment.os,
+          bytecodeResult:answer,javap:disassembled,gcRows:g1.gc.length,jfrRows:jfr}
       })()
     }.toString()+')()')
     writeFileSync(path.join(smokePath,'smoke.json'),JSON.stringify({...summary,...verification,platform:process.platform,arch:process.arch,electron:process.versions.electron},null,2))
@@ -152,7 +194,7 @@ async function checkDesktop(){
 
 async function main() {
   Menu.setApplicationMenu(null)
-  if (smoke)smokeTimer=setTimeout(()=>void fatal('桌面自动验证超时'),90000)
+  if (smoke)smokeTimer=setTimeout(()=>void fatal('桌面自动验证超时'),120000)
   origin=await startServer()
   const prefs=session.defaultSession
   prefs.setPermissionRequestHandler((_web,_permission,cb)=>cb(false))

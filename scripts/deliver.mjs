@@ -37,6 +37,7 @@ for (const record of manifest.records) {
   assert.equal(run.events.length,record.eventCount)
   archive[record.file]=bytes
 }
+const native=[]
 for (const variant of ['installed','portable']){
   const result=await json('artifacts/windows-'+variant+'/smoke.json')
   assert.equal(result.version,pkg.version)
@@ -44,6 +45,13 @@ for (const variant of ['installed','portable']){
   assert.equal(result.platform,'win32')
   assert.equal(result.arch,'x64')
   assert.ok(result.cas.includes('AtomicInteger') && result.pool.includes('队列长度'))
+  assert.equal(result.database,true)
+  assert.match(result.workerOS,/^Windows/)
+  assert.match(result.workerJdk,/^21\./)
+  assert.equal(result.workerJdk,result.sourceJdk)
+  assert.ok(result.javap&&Number(result.bytecodeResult)===42&&result.gcRows>0&&result.jfrRows>0)
+  native.push('| '+(variant==='portable'?'便携版':'安装版')+' | '+result.workerOS+' | '+result.workerJdk+
+    ' | 通过 | '+result.bytecodeResult+' | '+result.gcRows+' | '+result.jfrRows+' |')
 }
 const runUrl=process.env.GITHUB_SERVER_URL+'/'+process.env.GITHUB_REPOSITORY+'/actions/runs/'+process.env.GITHUB_RUN_ID
 const stress=linux.stress
@@ -65,6 +73,14 @@ const body=[
   '- Linux 压力测试发起 '+stress.requests+' 次请求，启动 '+stress.launches+' 个实验 JVM 并清理 '+stress.cleanups+' 个。收到 '+stress.events+' 条实验事件和 '+stress.samples+' 条监控采样。测试包含预期的超限拒绝、取消、忙碌响应及后续恢复。',
   '- '+manifest.recorder+' 在 '+manifest.startedAt+' 开始录制，产出 '+linux.recordings+' 份记录，共 '+linux.events+' 条事件。已复核每份记录的来源提交、完成状态、事件数和 SHA-256。完整参数随 JSON 保存。',
   '- Windows Runner 使用 Electron '+pkg.devDependencies.electron+'。安装版已静默安装，便携版已解压。两者均从含中文与空格的目录启动，加载离线线程池回放、Monaco 和时间轴，运行独立子 JVM 的 CAS 实验并正常退出。',
+  '',
+  '## 打包后实测',
+  '',
+  '两种发行形式都读取了内置 JDK 源码，在隔离的测试配置中持久化中文笔记，并对输入的 Java 类完成编译、javap 反汇编和整数指令推演。GC 和 JFR 行数来自各自启动的 G1 子 JVM。',
+  '',
+  '| 发行形式 | 子 JVM 系统 | JDK | SQLite | 字节码推演结果 | GC 日志行 | JFR 展示行 |',
+  '| --- | --- | --- | --- | ---: | ---: | ---: |',
+  ...native,
   '',
   '## 平台差异与边界',
   '',
