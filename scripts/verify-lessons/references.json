@@ -1,0 +1,278 @@
+{
+  "schema": 1,
+  "tag": "jdk-21+35",
+  "files": {
+    "src/hotspot/share/gc/g1/g1CollectedHeap.cpp": {
+      "sha256": "49b2e98d672f405cc608744072c2ac1bde29d34f279865b5500d0eb0328e5954",
+      "lines": {
+        "1731": "void G1CollectedHeap::collect(GCCause::Cause cause) {"
+      }
+    },
+    "src/hotspot/share/gc/g1/g1FullCollector.cpp": {
+      "sha256": "7d3dc38e28d334a0ec9866ad912481464a6eca369965c903d792f2a9a970d2b8",
+      "lines": {
+        "204": "void G1FullCollector::collect() {"
+      }
+    },
+    "src/hotspot/share/gc/serial/defNewGeneration.cpp": {
+      "sha256": "8616b3ac0cbccda1b73daca5d03078467af7dc2295e583e10111246aaa61ed92",
+      "lines": {
+        "727": "void DefNewGeneration::collect(bool   full,",
+        "921": "oop DefNewGeneration::copy_to_survivor_space(oop old) {"
+      }
+    },
+    "src/hotspot/share/gc/serial/markSweep.cpp": {
+      "sha256": "5f4dc6712b23fae6179f12dc15af6e3589427d42f4b2f7edd19e535faf524370",
+      "lines": {
+        "187": "template <class T> void MarkSweep::mark_and_push(T* p) {"
+      }
+    },
+    "src/hotspot/share/oops/oop.hpp": {
+      "sha256": "4913cf014580d41fd357b96bfcf6633e50d8bb66c6002a3770a267fd3a65b09a",
+      "lines": {
+        "52": "class oopDesc {"
+      }
+    },
+    "src/java.base/share/classes/java/lang/ClassLoader.java": {
+      "sha256": "d88839317ca579b3c09de71338b07291e881ef5bb354cf2243aa4bc558299fd7",
+      "lines": {
+        "570": "protected Class<?> loadClass(String name, boolean resolve)"
+      }
+    },
+    "src/java.base/share/classes/java/lang/OutOfMemoryError.java": {
+      "sha256": "3f72583d77e9501d8f126d19015129c243118f827350d30a91fda68055efa58b",
+      "lines": {
+        "40": "public class OutOfMemoryError extends VirtualMachineError {"
+      }
+    },
+    "src/java.base/share/classes/java/lang/StackOverflowError.java": {
+      "sha256": "502d4008453715582a19429a3d1ac17e3da273c69185c7ee51e4cf32811109c8",
+      "lines": {
+        "34": "public class StackOverflowError extends VirtualMachineError {"
+      }
+    },
+    "src/java.base/share/classes/java/lang/StackWalker.java": {
+      "sha256": "cedc54acbc74ee164f9ababa208621ac1cc407cb0cb98c076f8d2d17000b5a47",
+      "lines": {
+        "577": "public <T> T walk(Function<? super Stream<StackFrame>, ? extends T> function) {"
+      }
+    },
+    "src/java.base/share/classes/java/lang/System.java": {
+      "sha256": "c51b88b6dc193b6447441769e24e89ebdbc3482796889a7506064bf07a7a8020",
+      "lines": {
+        "684": "public static native int identityHashCode(Object x);"
+      }
+    },
+    "src/java.base/share/classes/java/lang/Thread.java": {
+      "sha256": "23a38e9d8deba442c845137d46d6fd8fa74c507e364a697934827b0c783da85e",
+      "lines": {
+        "1521": "public void start() {",
+        "2664": "public enum State {"
+      }
+    },
+    "src/java.base/share/classes/java/lang/ThreadLocal.java": {
+      "sha256": "3bf19fdbc99d5438d65b04572c2ed145e9041da66f7353528415c69a6e78d5ac",
+      "lines": {
+        "282": "public void remove() {"
+      }
+    },
+    "src/java.base/share/classes/java/lang/VirtualThread.java": {
+      "sha256": "d8560e0c594fc1f3e3968028a379ae88f39e6da20abf222bbe35cc3691e2c76e",
+      "lines": {
+        "581": "void park() {"
+      }
+    },
+    "src/java.base/share/classes/java/lang/ref/Reference.java": {
+      "sha256": "cff5aaf74a5b62ffddcf03d60aa35b48fbb4ef0d54dc8a15972f5d04495f95db",
+      "lines": {
+        "374": "public final boolean refersTo(T obj) {",
+        "622": "public static void reachabilityFence(Object ref) {"
+      }
+    },
+    "src/java.base/share/classes/java/lang/ref/WeakReference.java": {
+      "sha256": "e4da8e227bf39dab2db39e78d4c46a97fbd4f07f21035b1366da596bd042945e",
+      "lines": {
+        "69": "public WeakReference(T referent, ReferenceQueue<? super T> q) {"
+      }
+    },
+    "src/java.base/share/classes/java/util/ArrayDeque.java": {
+      "sha256": "9574f633c3dd2002ca2cc29740eae7ffc8c9aede9b9f1ab88578abfe2251140e",
+      "lines": {
+        "139": "private void grow(int needed) {"
+      }
+    },
+    "src/java.base/share/classes/java/util/ArrayList.java": {
+      "sha256": "c7db659273f9130e08b0d4508c34ff655e157b9ed48cdc7f5f5a2146ebb1c137",
+      "lines": {
+        "231": "private Object[] grow(int minCapacity) {",
+        "731": "public void clear() {"
+      }
+    },
+    "src/java.base/share/classes/java/util/HashMap.java": {
+      "sha256": "71c8d82247c2736e9fbe3769f366e9bd250bc73ecf390749998e830201aaabf2",
+      "lines": {
+        "336": "static final int hash(Object key) {",
+        "631": "final V putVal(int hash, K key, V value, boolean onlyIfAbsent,",
+        "683": "final Node<K,V>[] resize() {",
+        "761": "final void treeifyBin(Node<K,V>[] tab, int hash) {"
+      }
+    },
+    "src/java.base/share/classes/java/util/LinkedHashMap.java": {
+      "sha256": "93b36f97d195663c236ed00733a7ca09d0f491bf6ebcd818dbd7bac288805577",
+      "lines": {
+        "322": "void afterNodeInsertion(boolean evict) {",
+        "336": "void afterNodeAccess(Node<K,V> e) {"
+      }
+    },
+    "src/java.base/share/classes/java/util/LinkedList.java": {
+      "sha256": "9f6aced35412c469ed49f59e4f201ef9c0eccd06b62bf45fafe87881aef24e20",
+      "lines": {
+        "166": "void linkBefore(E e, Node<E> succ) {"
+      }
+    },
+    "src/java.base/share/classes/java/util/PriorityQueue.java": {
+      "sha256": "92f97c6625f4cd1994765acbd718e8a6f7c7697e5e65974a1d78d5e37e284ca8",
+      "lines": {
+        "655": "private static <T> void siftUpUsingComparator("
+      }
+    },
+    "src/java.base/share/classes/java/util/TreeMap.java": {
+      "sha256": "d5ab07e7f2438eae6d0a6a969790a7d4d9d07a20265e797a4a20a1e3bcda913c",
+      "lines": {
+        "2611": "private void fixAfterInsertion(Entry<K,V> x) {"
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/ArrayBlockingQueue.java": {
+      "sha256": "9e5346c2992d4f256bbfb5688368caf4cf5ae6eac31cb00096cfbc69dae8a494",
+      "lines": {
+        "364": "public void put(E e) throws InterruptedException {"
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/CompletableFuture.java": {
+      "sha256": "3d350ceb3bc6b5d22edd71065693d742480f01a5640a681d8413cc7c82185db4",
+      "lines": {
+        "2239": "public <U,V> CompletableFuture<V> thenCombine("
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/ConcurrentHashMap.java": {
+      "sha256": "de689f0134336b0fa5471227f35abdfb34084ffdb6a6913436b91bad27354914",
+      "lines": {
+        "2026": "public V merge(K key, V value, BiFunction<? super V, ? super V, ? extends V> remappingFunction) {"
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/CountDownLatch.java": {
+      "sha256": "57057abb37ed8124e3ef331540f407a486e79c51723c1eee21e090fa19afd4b4",
+      "lines": {
+        "289": "public void countDown() {"
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/CyclicBarrier.java": {
+      "sha256": "32eec503cad0d34d4425f6f6ff516b7dda836f50aafdd37b7dcbae42cca75079",
+      "lines": {
+        "201": "private int dowait(boolean timed, long nanos)"
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/Semaphore.java": {
+      "sha256": "7b540d3f744593f4c12e3194ee7e8441648e5fb85b6fb4cd0d8e438e46edb9f1",
+      "lines": {
+        "317": "public void acquire() throws InterruptedException {"
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/ThreadPoolExecutor.java": {
+      "sha256": "c95cd4ef67c936350fb6b85db3f7858a1185ddeac62bf00f4236efe6b5fd2427",
+      "lines": {
+        "1339": "public void execute(Runnable command) {"
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/atomic/AtomicInteger.java": {
+      "sha256": "a22a8f2de0605e22c232269d78cd6db98a12aa3883c0028535b895cd41866720",
+      "lines": {
+        "135": "public final boolean compareAndSet(int expectedValue, int newValue) {",
+        "217": "public final int incrementAndGet() {"
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/atomic/AtomicStampedReference.java": {
+      "sha256": "e6e3990500953278bf7f8133669bdd646474bd65761fc9c9b4a4e0e7662cdca7",
+      "lines": {
+        "146": "public boolean compareAndSet(V   expectedReference,"
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/locks/AbstractQueuedSynchronizer.java": {
+      "sha256": "e0fef4ed7852938ed3f7813c152b9beae5a7527b5fb1d64114fde49443ee0358",
+      "lines": {
+        "670": "final int acquire(Node node, int arg, boolean shared,",
+        "1689": "public final void await() throws InterruptedException {"
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/locks/LockSupport.java": {
+      "sha256": "c97f8ca3d6ee2f835e4410502fe2ec1eadebc6e67c91eddcb64ef9536e6c39c8",
+      "lines": {
+        "176": "public static void unpark(Thread thread) {"
+      }
+    },
+    "src/java.base/share/classes/java/util/concurrent/locks/ReentrantLock.java": {
+      "sha256": "3fa6f4aaf254b75355b1dffc993a64f3ae315098f98455ad68f48e46b5faf417",
+      "lines": {
+        "172": "protected final boolean tryRelease(int releases) {",
+        "253": "static final class FairSync extends Sync {",
+        "477": "public boolean tryLock(long timeout, TimeUnit unit)"
+      }
+    },
+    "src/java.management/share/classes/java/lang/management/CompilationMXBean.java": {
+      "sha256": "d40bfc677b451f30c171560332e2bc3f56b82ee8df3ae400cc74049256fb8994",
+      "lines": {
+        "100": "public long                getTotalCompilationTime();"
+      }
+    },
+    "src/java.management/share/classes/java/lang/management/ThreadMXBean.java": {
+      "sha256": "1283d7fca859ce1caa24b2470f1a6368643e00224859cc2f157c6471c8e90e16",
+      "lines": {
+        "668": "public long[] findDeadlockedThreads();"
+      }
+    },
+    "src/jdk.compiler/share/classes/com/sun/tools/javac/main/JavaCompiler.java": {
+      "sha256": "c6e55b5eaf69b484edf408f261104b8fc0a2b62b4fe88c023924e79614ca90ea",
+      "lines": {
+        "909": "public void compile(Collection<JavaFileObject> sourceFileObjects,"
+      }
+    }
+  },
+  "specs": {
+    "https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html": {
+      "sha256": "5352da1f94167b6db4c194a51e11e3d1d511f0292f62a44c56f7a92280bae9f1",
+      "anchors": [
+        "jls-17.1",
+        "jls-17.4",
+        "jls-17.4.5"
+      ]
+    },
+    "https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html": {
+      "sha256": "2daf4465b92e173300cf363d21be3a8caeada3c36f2832a5e5e13643e6ef0640",
+      "anchors": [
+        "jvms-2.5",
+        "jvms-2.6",
+        "jvms-2.6.1",
+        "jvms-2.6.2",
+        "jvms-2.6.4"
+      ]
+    },
+    "https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html": {
+      "sha256": "9128a4c5a68286f1e4a52c584faf73652c6d47de3aeca5196567198795676fa9",
+      "anchors": [
+        "jvms-4.7.3"
+      ]
+    },
+    "https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html": {
+      "sha256": "9d87f675d470b43d57e90025b103f494ec73f6fb50c0106b9e6ae4a83e679112",
+      "anchors": [
+        "jvms-5.5"
+      ]
+    },
+    "https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-6.html": {
+      "sha256": "959f0eff5725d9eef0a23f38cb90112c9a90e8a3873a45a2364cb64531a54818",
+      "anchors": [
+        "jvms-6.5.new"
+      ]
+    }
+  }
+}
