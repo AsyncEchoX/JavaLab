@@ -1,0 +1,13 @@
+node_modules/
+dist/
+release/
+.gradle/
+**/build/
+*.log
+*.db*
+*.jfr
+.cache/
+artifacts/
+/runtime/
+/test-results/
+.env*
