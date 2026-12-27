@@ -15,6 +15,7 @@ final class Telemetry implements AutoCloseable {
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(
         Thread.ofPlatform().name("JavaLab-JMX").daemon().factory());
     private final Trace trace;
+    private boolean closed;
     private final BiConsumer<String, Object> output;
 
     Telemetry(Trace trace, BiConsumer<String, Object> output) {
@@ -41,6 +42,7 @@ final class Telemetry implements AutoCloseable {
     }
 
     private synchronized void sample() {
+        if (closed) return;
         var memory = ManagementFactory.getMemoryMXBean();
         var threads = ManagementFactory.getThreadMXBean();
         var heap = memory.getHeapMemoryUsage();
@@ -66,8 +68,9 @@ final class Telemetry implements AutoCloseable {
         output.accept("sample", sample);
     }
 
-    @Override public void close() {
+    @Override public synchronized void close() {
         timer.shutdownNow();
         sample();
+        closed = true;
     }
 }
