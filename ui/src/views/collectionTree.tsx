@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { ArrayView, TreeNode } from '../lessons/collectionModel'
 
 type Dot = TreeNode & { x: number; depth: number; parent: string; label: string }
@@ -10,12 +10,29 @@ export function activateWithKeyboard(e: KeyboardEvent<SVGGElement>, pick: () => 
   }
 }
 
-// Give each key its in-order column. Bounding traversal also protects against cycles in imported JSON.
-export function layoutTree(nodes: TreeNode[], root: string, heap = false) {
+// Keep labels at native size by reducing space between nodes when the panel narrows.
+export function useDiagramWidth() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(Infinity)
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const style = getComputedStyle(element)
+    setWidth(element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight))
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return { ref, width }
+}
+
+// Same-level nodes are at least two in-order columns apart, so 22 px leaves room for a 42 px halo.
+export function layoutTree(nodes: TreeNode[], root: string, heap = false, available = Infinity) {
   const lookup = new Map(nodes.map(node => [node.id, node]))
   const dots: Dot[] = []
   const visited = new Set<string>()
-  const gap = nodes.length <= 5 ? 64 : nodes.length <= 8 ? 51 : 43
+  const naturalGap = nodes.length <= 5 ? 64 : nodes.length <= 8 ? 51 : 43
+  const gap = Math.max(22, Math.min(naturalGap, (available - 50) / Math.max(1, nodes.length - 1)))
   let deepest = 0
   function visit(id: string, parent: string, depth: number) {
     const current = lookup.get(id)
@@ -24,14 +41,15 @@ export function layoutTree(nodes: TreeNode[], root: string, heap = false) {
     visit(current.left, id, depth + 1)
     deepest = Math.max(deepest, depth)
     dots.push({
-      ...current, x: 29 + dots.length * gap, depth, parent,
+      ...current, x: 25 + dots.length * gap, depth, parent,
       label: heap ? current.value : id,
     })
     visit(current.right, id, depth + 1)
   }
   visit(root, '', 0)
-  const width = Math.max(0, dots.length - 1) * gap + 58
-  return { dots, width, height: deepest * 47 + 54 }
+  const width = Math.max(0, dots.length - 1) * gap + 50
+  const rowGap = deepest > 3 ? 38 : 47
+  return { dots, width, height: deepest * rowGap + 49, rowGap }
 }
 
 function heapTree(view: ArrayView): TreeNode[] {
@@ -53,13 +71,14 @@ type DiagramProps = {
 
 export function TreeDiagram({ nodes, root, focus, token, heap = false, changed }: DiagramProps) {
   const [chosen, choose] = useState<{ token: string; id: string }>()
-  const { dots, width, height } = layoutTree(nodes, root, heap)
+  const panel = useDiagramWidth()
+  const { dots, width, height, rowGap } = layoutTree(nodes, root, heap, panel.width)
   const byId = new Map(dots.map(dot => [dot.id, dot]))
   const current = byId.get(chosen?.token === token ? chosen.id : focus) ?? byId.get(root)
   if (!current) return <div className="cl-note">当前快照缺少有效的根节点。</div>
 
   const related = [current.left, current.right, current.parent]
-  const y = (dot: Dot) => dot.depth * 47 + 27
+  const y = (dot: Dot) => dot.depth * rowGap + 25
   const label = (id: string) => byId.get(id)?.label ?? '∅'
   const path = [current]
   while (path[0].parent && path.length < 24) {
@@ -69,7 +88,7 @@ export function TreeDiagram({ nodes, root, focus, token, heap = false, changed }
   }
   const pathIds = new Set(path.map(n => n.id))
 
-  return <div className="cl-tree">
+  return <div className="cl-tree" ref={panel.ref}>
     <svg className="cl-tree-canvas" role="group" aria-label={heap ? '小顶堆结构' : '红黑树结构'}
       viewBox={['0 0', width, height].join(' ')} style={{ width, maxWidth: '100%', height: 'auto' }}>
       {dots.map(child => {

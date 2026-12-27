@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Calculator, ChevronRight, RotateCcw, X } from 'lucide-react'
-import { spreadHash, tableIndex } from '../lessons/collectionModel'
+import { isCollectionView, spreadHash, tableIndex } from '../lessons/collectionModel'
 import type { Bucket, HashView } from '../lessons/collectionModel'
 import type { LabEvent } from '../types'
 import { TreeDiagram } from './collectionTree'
@@ -61,7 +61,7 @@ function CalculatorPanel({ raw, capacity }: { raw: number; capacity: number }) {
       {valid && <output className="cl-answer" aria-live="polite">桶号 {index}</output>}
     </div>
     {valid ? <>
-      <div className="cl-note">点按二进制位可切换 0 和 1，左边是符号位。试算只改变下方推导。</div>
+      <div className="cl-note">点按二进制位切换 0 和 1，左上角是符号位。试算不会改动桶数组，切换步骤后重置。</div>
       <div className="cl-toggles" aria-label="切换哈希值的二进制位">
         {Array.from(digits, (bit, i) => <button type="button" key={i} aria-pressed={bit === '1'}
           aria-label={'第 ' + (31 - i) + ' 位'} title={'第 ' + (31 - i) + ' 位'}
@@ -159,7 +159,10 @@ function CollisionTree({ view, token }: { view: HashView; token: string }) {
 }
 
 function ConcurrentWrites({ view, events, index }: { view: HashView; events: LabEvent[]; index: number }) {
-  const rounds = events.slice(0, index + 1).filter(e => typeof e.vars.A === 'number' && typeof e.vars.B === 'number').slice(-16)
+  const rounds = events.slice(0, index + 1).filter(({ vars: { A, B, round } }) =>
+    typeof round === 'number' && Number.isInteger(round) && round >= 1 && round <= 16 &&
+    typeof A === 'number' && typeof B === 'number' && Math.min(A, B) === round * 2 - 1 && Math.max(A, B) === round * 2
+  ).slice(-16)
   const last = rounds.at(-1)?.vars
   return <>
     <div className="cl-writers">
@@ -173,7 +176,7 @@ function ConcurrentWrites({ view, events, index }: { view: HashView; events: Lab
     </div>
     <div className="cl-label"><b>每轮的生效顺序</b><span>此处比较返回值</span></div>
     <div className="cl-rounds">
-      {rounds.length === 0 && <span className="cl-note">等待第一轮更新</span>}
+      {rounds.length === 0 && <span className="cl-note">{view.capacity ? '缺少有效的轮次与返回值' : '等待第一轮更新'}</span>}
       {rounds.map((row, i) => {
         const aFirst = Number(row.vars.A) < Number(row.vars.B)
         return <div key={i} className="cl-round">
@@ -186,8 +189,8 @@ function ConcurrentWrites({ view, events, index }: { view: HashView; events: Lab
   </>
 }
 
-export function HashDiagram({ id, view, event, events, index, token }: {
-  id: string; view: HashView; event: LabEvent; events: LabEvent[]; index: number; token: string
+export function HashDiagram({ id, view, events, index, token }: {
+  id: string; view: HashView; events: LabEvent[]; index: number; token: string
 }) {
   const [chosen, setChosen] = useState<{ token: string; slot: number }>()
   const [calculate, showCalculation] = useState(false)
@@ -198,6 +201,11 @@ export function HashDiagram({ id, view, event, events, index, token }: {
   if (id === 'hashmap-tree') return <CollisionTree view={view} token={token}/>
   if (id === 'concurrenthashmap') return <ConcurrentWrites view={view} events={events} index={index}/>
 
+  const first = events[0]?.view
+  const previous = events[index - 1]?.view
+  const prior = id === 'hashmap' && isCollectionView(previous, id) && previous.type === 'hash' ? previous : undefined
+  const oldCapacity = split && isCollectionView(first, id) && first.type === 'hash' ? first.capacity : view.capacity
+  const n = view.capacity || view.threshold
   return <>
     <div className="cl-label">
       <b>{id === 'hashmap' ? (view.capacity ? '32 位哈希定位' : '预先计算扰动值') : split ? '分桶位置' : '桶内链表'}</b>
@@ -206,11 +214,15 @@ export function HashDiagram({ id, view, event, events, index, token }: {
         {calculate ? '关闭试算' : '哈希试算'}
       </button>
     </div>
-    {calculate && <CalculatorPanel raw={view.raw} capacity={view.capacity || view.threshold || 16}/>}
+    {calculate && <CalculatorPanel key={token + '/' + view.raw + '/' + n} raw={view.raw} capacity={n}/>}
     {id === 'hashmap' && !calculate && <HashMath raw={view.raw} capacity={view.capacity} nullKey={view.focus === 'null'}/>}
+    {prior?.capacity === 0 && prior.threshold === 1 && view.capacity === 2 &&
+      <div className="cl-note">首次写入先分配 1 个桶，负载阈值为 0。同一次 put 又触发扩容，返回时已有 2 个桶。</div>}
+    {prior && prior.capacity > 0 && prior.capacity < view.capacity &&
+      <div className="cl-note">新增映射后超过原阈值 {prior.threshold}，表长从 {prior.capacity} 增至 {view.capacity}。桶号按扩容后的位置显示。</div>}
     {view.capacity > 0 && <div className="cl-caption">
       <span>桶内节点数 · 点击下标查看</span>
-      <code>目标桶 {view.index}</code>
+      <code>{selected !== view.index && '查看桶 ' + selected + ' · '}目标桶 {view.index}</code>
     </div>}
     <BucketGrid view={view} selected={selected} choose={slot => setChosen({ token, slot })} />
     {selected >= 0 && <BucketInspector view={view} selection={selected}/>}
@@ -218,6 +230,6 @@ export function HashDiagram({ id, view, event, events, index, token }: {
       <span>本次 equals 调用</span>
       <code>{view.probes.length ? view.probes.join(' → ') : '0 次'}</code>
     </div>}
-    {split && <SplitDetail view={view} oldCapacity={Number(event.vars.oldCapacity) || view.capacity}/>}
+    {split && <SplitDetail view={view} oldCapacity={oldCapacity}/>}
   </>
 }

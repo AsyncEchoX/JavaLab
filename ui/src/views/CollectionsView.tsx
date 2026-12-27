@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { LabEvent, VisualProps } from '../types'
 import { isCollectionView } from '../lessons/collectionModel'
 import type { ArrayView, CollectionView, LinkView } from '../lessons/collectionModel'
-import { activateWithKeyboard, HeapDiagram, TreeDiagram } from './collectionTree'
+import { activateWithKeyboard, HeapDiagram, TreeDiagram, useDiagramWidth } from './collectionTree'
 import { HashDiagram } from './collectionHash'
 import './collections.css'
 
@@ -60,15 +60,19 @@ function LinkDiagram({ view, token, lru }: { view: LinkView; token: string; lru:
   const nodes = view.nodes
   const ordered = view.type === 'order'
   const current = nodes.find(n => n.id === (picked?.token === token ? picked.id : view.focus)) ?? nodes[0]
-  const stride = 102
+  const panel = useDiagramWidth()
+  const stride = Math.max(58, Math.min(102, (panel.width + 14) / nodes.length))
   const width = Math.max(154, nodes.length * stride - 14)
   const x = (i: number) => width / 2 + (i - (nodes.length - 1) / 2) * stride
+  const half = Math.min(31, stride / 2 - 11)
+  const start = half + 2, end = stride - half - 2
+  const arrows = `M${start} -7 H${end} m-6 -5 l6 5 -6 5 M${end} 7 H${start} m6 -5 l-6 5 6 5`
   return <>
     <div className="cl-label">
       <b>{lru ? '最近使用顺序' : ordered ? '访问链' : '双向链表'}</b>
       <span>{view.removed ? <strong className="cl-warning">{lru ? '淘汰 ' : '移除 '}{view.removed}</strong> : '点选节点查看指针'}</span>
     </div>
-    <div className="cl-list-stage">
+    <div className="cl-list-stage" ref={panel.ref}>
       <svg role="group" aria-label="双向节点图" viewBox={'0 0 ' + width + ' 118'} style={{ width, maxWidth: '100%', height: 'auto' }}>
         {nodes.map((node, i) => {
           const active = node.id === current?.id
@@ -80,8 +84,8 @@ function LinkDiagram({ view, token, lru }: { view: LinkView; token: string; lru:
             onKeyDown={e => activateWithKeyboard(e, pick)} onClick={pick} key={node.id}
             style={{ transform: 'translate(' + x(i) + 'px,58px)' }}>
             <title>{node.id + '，前驱 ' + (node.prev || '无') + '，后继 ' + (node.next || '无')}</title>
-            {!last && <path className="cl-pointer" d="M32 -7 H68 M62 -12 L68 -7 L62 -2 M70 7 H34 M40 2 L34 7 L40 12"/>}
-            <rect className="cl-link-box" x="-31" y="-25" width="62" height="50" rx="8"/>
+            {!last && <path className="cl-pointer" d={arrows}/>}
+            <rect className="cl-link-box" x={-half} y="-25" width={half * 2} height="50" rx="8"/>
             <text textAnchor="middle" className="cl-link-id" y={ordered ? 0 : 6}>{node.id}</text>
             {ordered && <text textAnchor="middle" className="cl-index" y={17}>{node.value}</text>}
             {first && <text textAnchor="middle" y={-36} className="cl-end">{lru ? 'LRU' : ordered ? 'head' : 'first'}</text>}
@@ -141,7 +145,7 @@ function DequeDiagram({ view, token }: { view: ArrayView; token: string }) {
 function Diagram({ view, previous, token, ...props }: VisualProps & {
   view: CollectionView; previous?: CollectionView; token: string
 }) {
-  const { lesson, events, event, index } = props
+  const { lesson, events, index } = props
   switch (view.type) {
     case 'array':
       return <ArrayDiagram view={view} previous={previous?.type === 'array' ? previous : undefined}
@@ -150,7 +154,7 @@ function Diagram({ view, previous, token, ...props }: VisualProps & {
     case 'heap': return <HeapDiagram current={view} previous={previous?.type === 'heap' ? previous : undefined} token={token}/>
     case 'linked': case 'order': return <LinkDiagram view={view} token={token} lru={lesson.id === 'lru'}/>
     case 'hash': case 'concurrent':
-      return <HashDiagram id={lesson.id} view={view} event={event} events={events} index={index} token={token}/>
+      return <HashDiagram id={lesson.id} view={view} events={events} index={index} token={token}/>
     case 'tree': return <>
       <div className="cl-label"><b>红黑树</b><span>点选节点核对父子关系</span></div>
       <TreeDiagram nodes={view.nodes} root={view.root} focus={view.focus} token={token}/>
@@ -162,11 +166,11 @@ function Diagram({ view, previous, token, ...props }: VisualProps & {
 export function CollectionsView(props: VisualProps) {
   const { lesson, event, events, index, mode } = props
   const view = event.view
-  if (!isCollectionView(view)) {
+  if (!isCollectionView(view, lesson.id)) {
     return <div className="cl-lab"><div className="cl-note">当前事件没有可解析的集合快照。{event.message}</div></div>
   }
   const prev = events[index - 1]?.view
-  const previous = isCollectionView(prev) ? prev : undefined
+  const previous = isCollectionView(prev, lesson.id) ? prev : undefined
   const token = [lesson.id, mode, index, event.atMs, view.operation].join('/')
   return <div className="cl-lab" data-collection={lesson.id} aria-label={lesson.title}>
     <div className="cl-diagram" key={lesson.id}>

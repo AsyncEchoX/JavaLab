@@ -198,7 +198,7 @@
 .cl-trail code { padding: 3px 8px; border-radius: 4px; background: var(--surface); }
 
 /* HashMap, ConcurrentHashMap and arithmetic */
-.cl-math { display: grid; gap: 4px; }
+.cl-math { display: grid; gap: 4px; container: hashmath / inline-size; }
 .cl-bits {
   display: grid;
   grid-template-columns: 6.4em 1fr minmax(62px, auto);
@@ -208,7 +208,7 @@
   font-size: .94em;
   font-family: var(--mono);
 }
-.cl-bits code { font-size: clamp(10px, 2.6cqw, 14px); white-space: nowrap; color: var(--text); }
+.cl-bits code { font-size: clamp(11px, 2.8cqw, 14px); white-space: nowrap; color: var(--text); }
 .cl-bits code > span:first-child { margin-right: 6px; color: var(--muted); }
 .cl-bits code b { color: var(--accent); background: var(--soft); }
 .cl-bits strong { font-weight: 600; text-align: right; color: var(--text); }
@@ -273,19 +273,25 @@
 .cl-toggles button { border-radius: 3px; padding: 4px 0; font: 500 .95em var(--mono); }
 .cl-toggles button[aria-pressed=true] { background: var(--accent); color: var(--panel); }
 
+@container collection (max-width: 740px) {
+  .cl-toggles { grid-template-columns: repeat(16, minmax(0, 1fr)); }
+}
 @container collection (max-width: 530px) {
   .cl-diagram { padding: 11px 12px 14px; gap: 9px; }
-  .cl-toggles { grid-template-columns: repeat(16, minmax(0, 1fr)); }
   .cl-head { padding-bottom: 7px; }
   .cl-bits { grid-template-columns: 5.9em 1fr minmax(42px, auto); gap: 3px; }
   .cl-metrics, .cl-readout { column-gap: 8px; }
   .cl-split-row, .cl-writers { gap: 5px; }
   .cl-migration, .cl-writer { padding: 7px 3px; }
 }
-@container collection (max-width: 400px) {
+/* Allow for an 11-character signed int beside the 32 bit cells, including inside the calculator. */
+@container hashmath (max-width: calc(12em + 222px)) {
   .cl-bits { grid-template-columns: 1fr auto; gap: 1px 6px; }
-  .cl-bits code { grid-row: 2; grid-column: 1 / -1; font-size: 12px; }
+  .cl-bits code { grid-row: 2; grid-column: 1 / -1; font-size: clamp(10px, 4.6cqw, 13px); }
   .cl-bits strong { grid-row: 1; grid-column: 2; }
+}
+@container collection (max-width: 400px) {
+  .cl-toggles { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .cl-bucket-grid { grid-template-columns: repeat(min(8, var(--cl-columns)), minmax(0, 45px)); }
   .cl-deque { grid-template-columns: 1fr; justify-items: center; }
   .cl-ring-notes { grid-template-columns: repeat(2, 1fr); }
