@@ -24,6 +24,25 @@ export const collectionOptions: Record<string, Option[]> = {
   arraydeque: [{ key: 'count', label: '首部移除次数', min: 1, max: 4, initial: 3 }],
 }
 
+// Only validated integer declarations may change. Keep source lines aligned with recorded events.
+export function configuredCollectionSource(lesson: Lesson, options: Variables): string {
+  const fields = collectionOptions[lesson.id]
+  if (!Array.isArray(fields)) return lesson.source
+  const lines = lesson.source.split('\n')
+  for (const { key, min, max, initial } of fields) {
+    const value = options[key]
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max || value === initial) continue
+    const before = 'int ' + key + ' = ' + initial + ';'
+    const index = lines.findIndex(line => line.trimStart().startsWith(before))
+    if (index < 0) continue
+    const explanation = key === 'hash'
+      ? '原始哈希的十六进制为 0x' + (value >>> 0).toString(16).toUpperCase().padStart(8, '0')
+      : lines[index].split('//')[1].trim()
+    lines[index] = '        int ' + key + ' = ' + value + '; // ' + explanation
+  }
+  return lines.join('\n')
+}
+
 // These helpers build explicitly scripted teaching examples only. Real observations always come from Java.
 function step(line: number, message: string, vars: Variables, view: CollectionView) {
   return { line, message, vars, view, actor: '教学模型' }
@@ -389,7 +408,7 @@ class Demo { // 容量固定的小缓存
     source: `import java.util.concurrent.*; // 包含并发映射、闭锁和屏障
 class Demo { // 两名写入者共享一张表
     public static void main(String[] args) throws Exception { // 主线程负责发令与等待
-        int count = 4; // 每个线程独立更新四次
+        int count = 4; // 每个线程独立执行 count 次更新
         var map = new ConcurrentHashMap<String, Integer>(); // 共享同一个键 K
         int[] results = new int[2]; // 每个写入者独占一个返回值槽
         var barrier = new CyclicBarrier(2, () -> { // 每轮两次更新都完成后再观察
