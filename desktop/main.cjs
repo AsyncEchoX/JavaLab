@@ -24,7 +24,7 @@ const userData=app.getPath('userData')
 mkdirSync(userData,{recursive:true})
 const paths=windowsPaths([userData])
 const token=randomBytes(32).toString('hex')
-let child, win, origin, quitting=false, smokeStarted=false, smokeTimer, shutdown
+let child, win, origin, quitting=false, rendererReady=false, smokeStarted=false, smokeTimer, shutdown
 const logFile=path.join(smokePath || userData,'startup.log')
 try { if(statSync(logFile).size>512*1024)renameSync(logFile,logFile+'.1') } catch {}
 function log(message) {
@@ -87,11 +87,32 @@ function startServer() {
   })
 }
 
+function flushNotebook(){
+  return new Promise(resolve=>{
+    function finish(ok){
+      clearTimeout(deadline)
+      ipcMain.off('lab:flushed',received)
+      resolve(ok)
+    }
+    function received(event,ok){if(trusted(event))finish(ok===true)}
+    const deadline=setTimeout(()=>finish(false),2600)
+    ipcMain.on('lab:flushed',received)
+    try{win.webContents.send('lab:flush')}catch{finish(false)}
+  })
+}
 async function exit(code) {
   if(shutdown)return shutdown
   quitting=true
   clearTimeout(smokeTimer)
   shutdown=(async()=>{
+    if(code===0&&rendererReady&&win&&!win.isDestroyed()){
+      if(await flushNotebook()){
+        if(smoke)log('JAVALAB_NOTEBOOK_FLUSH_OK')
+      }else{
+        log('退出时未能确认最后一次本机保存')
+        if(smoke)code=1
+      }
+    }
     if(child && child.pid && child.exitCode===null && !child.signalCode) {
       const ended=once(child,'exit').catch(()=>{})
       child.stdin.end()
@@ -222,7 +243,9 @@ async function main() {
   })
   ipcMain.on('lab:session',event=>{event.returnValue=trusted(event)?{session:token,version:app.getVersion()}:null})
   ipcMain.on('lab:fullscreen',event=>{if(trusted(event))win.setFullScreen(!win.isFullScreen())})
-  ipcMain.on('lab:ready',event=>{if (trusted(event))void checkDesktop()})
+  ipcMain.on('lab:ready',event=>{
+    if(trusted(event)){rendererReady=true;void checkDesktop()}
+  })
   ipcMain.on('lab:source',(event,input)=>{
     if(!trusted(event) || typeof input!=='string')return
     try{
@@ -240,6 +263,9 @@ async function main() {
       webSecurity:true,allowRunningInsecureContent:false,devTools:!app.isPackaged,webviewTag:false}
   })
   position.apply(win)
+  win.on('close',event=>{
+    if(!quitting){event.preventDefault();void exit(0)}
+  })
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',(event,url)=>{if(![origin+'/',origin+'/index.html'].includes(url))event.preventDefault()})
   win.webContents.on('will-attach-webview',event=>event.preventDefault())

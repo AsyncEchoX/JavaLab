@@ -41,6 +41,7 @@ function Test-JavaLab([string] $Folder, [string] $Variant) {
         }
         if (!(Test-Path (Join-Path $env:JAVALAB_SMOKE_DIR "desktop.png"))) { throw "Missing screenshot" }
         if (!(Select-String -Path $log -Pattern "JAVALAB_DESKTOP_SMOKE_OK" -Quiet)) { throw "Missing completion signal" }
+        if (!(Select-String -Path $log -Pattern "JAVALAB_NOTEBOOK_FLUSH_OK" -Quiet)) { throw "Missing final notebook write" }
         Write-Host "JavaLab $Variant passed on $([System.Environment]::OSVersion.VersionString)"
     } finally {
         $env:Path = $oldPath

@@ -99,4 +99,20 @@ describe('真实回放验证',()=>{
     expect(model).toContain('原理教学模拟')
     expect(model).not.toContain('个人笔记')
   })
+  it('报告给出实测汇总和完整的已选 JFR 行',()=>{
+    const g1=JSON.parse(load('g1.json').toString())
+    const rows=g1.events.find((e:{kind:string})=>e.kind==='jfr').view.events
+    rows[0].detail='<i>测试文字</i>'
+    const html=reportHtml(byId.get('g1')!,readRecording(g1,ids,true),'')
+    expect(html).toContain('JFR 事件摘要')
+    expect(html).toContain('保留的 '+rows.length+' 条事件')
+    expect(html).toContain('&lt;i&gt;测试文字&lt;/i&gt;')
+    expect(html).toContain('已用堆采样峰值')
+    expect(html).toContain('已完成')
+    const pool=readRecording(JSON.parse(load('pool-saturation.json').toString()),ids)
+    const report=reportHtml(byId.get('pool')!,pool,'')
+    expect(report).toContain('拒绝回调')
+    expect(report).toContain('已丢弃')
+    expect(report).toContain(pool.events.at(-1)!.vars.throughput+' 个任务/秒')
+  })
 })

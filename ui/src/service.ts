@@ -4,7 +4,8 @@ import type { Variables } from './types'
 export type Entry = {note:string; favorite:boolean}
 declare global {
   interface Window {
-    javaLab?: {session:string; fullscreen:()=>void; openSource:(url:string)=>void; ready:()=>void; version:string}
+    javaLab?: {session:string; fullscreen:()=>void; openSource:(url:string)=>void; ready:()=>void; version:string;
+      onFlush:(save:()=>Promise<void>)=>()=>void}
   }
 }
 function session() {

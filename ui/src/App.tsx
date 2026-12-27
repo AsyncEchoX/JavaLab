@@ -76,7 +76,12 @@ export default function App({initial,entries,storageError}:{initial:Partial<Pref
   },[])
   useEffect(()=>{
     const timer=window.setTimeout(()=>save('settings',{...prefs,active,tabs}),180)
-    return ()=>window.clearTimeout(timer)
+    const detach=window.javaLab?.onFlush(async()=>{
+      window.clearTimeout(timer)
+      await saved.current
+      await notebook('settings',{...prefs,active,tabs})
+    })
+    return ()=>{window.clearTimeout(timer);detach?.()}
   },[save,prefs,active,tabs])
   const ready=useRef(false)
   useEffect(()=>{
