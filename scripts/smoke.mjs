@@ -87,6 +87,19 @@ try {
   const rail=await by('timeline').boundingBox()
   await page.mouse.click(rail.x+rail.width*.62,rail.y+rail.height/2)
   assert.ok(Number(await by('timeline').inputValue())>20)
+  // Original pacing groups a burst into render ticks but all events stay seekable.
+  await button('调整播放节奏').click()
+  await by('timeline').press('Home')
+  await page.getByLabel('播放倍速').selectOption('8')
+  await by('play').click()
+  await page.waitForFunction(()=>{
+    const t=document.querySelector('[data-testid=timeline]')
+    return t.value===t.max&&document.querySelector('[data-testid=play]').getAttribute('aria-label')==='播放'
+  })
+  await by('previous').click()
+  assert.equal(Number(await by('timeline').inputValue()),Number(await by('timeline').getAttribute('max'))-1)
+  await button('调整播放节奏').click()
+  await page.getByLabel('播放倍速').selectOption('2')
   for(const preset of ['slow','saturation','exception','shutdown','burst']){
     await by('presets').selectOption(preset)
     await waitFor('pool')
@@ -190,9 +203,16 @@ try {
   const html=await verifyDownload('save-html')
   assert.match(html,/完整事件时间轴/)
   assert.doesNotMatch(html,/禁止执行/)
-  await by('import').setInputFiles({name:'cas.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))})
+  const withoutCpu=structuredClone(exported)
+  for(const sample of withoutCpu.samples)delete sample.cpuMs
+  await by('import').setInputFiles({name:'cas.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(withoutCpu))})
   await waitFor('cas','import')
   assert.match(await by('environment').innerText(),/外部导入/)
+  await by('dock-performance').click()
+  await button('CPU').click()
+  assert.match(await page.locator('.dock-body').innerText(),/未提供进程 CPU 时间/)
+  assert.equal(await by('chart').count(),0)
+  await by('dock-events').click()
   await button('返回内置').click()
   await waitFor('cas')
   await by('panel-code').click()

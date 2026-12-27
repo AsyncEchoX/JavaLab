@@ -1,4 +1,4 @@
-import {metrics,type Metric} from '../models/metrics'
+import {measuredCpu,metrics,type Metric} from '../models/metrics'
 import {useEffect,useRef} from 'react'
 import {init,use} from 'echarts/core'
 import {LineChart} from 'echarts/charts'
@@ -7,13 +7,13 @@ import {CanvasRenderer} from 'echarts/renderers'
 import type {Run} from '../recording'
 
 use([LineChart,GridComponent,TooltipComponent,MarkLineComponent,CanvasRenderer])
-function points(run:Run,metric:Metric) {
+function points(run:Run,metric:Metric):[number,...(number|null)[]][] {
   if(metric==='pool')return run.events.map(e=>[e.atMs,Number(e.vars.active),Number(e.vars.queued)])
   return run.samples.map(s=>{
     if(metric==='memory')return [s.atMs,s.heapUsed/1048576,s.heapCommitted/1048576]
     if(metric==='threads')return [s.atMs,s.threads,s.daemon]
     if(metric==='gc')return [s.atMs,s.gcCount]
-    return [s.atMs,s.cpuMs??0]
+    return [s.atMs,measuredCpu(s.cpuMs)]
   })
 }
 
@@ -46,7 +46,7 @@ export default function Curve({run,pos,metric,dark,seek}:{run:Run;pos:number;met
       color:[css.getPropertyValue('--teal').trim(),css.getPropertyValue('--blue').trim()],
       grid:{left:45,right:18,top:12,bottom:22,outerBoundsMode:'none'},
       tooltip:{trigger:'axis',confine:true,renderMode:'richText',transitionDuration:0,
-        valueFormatter:(v:number)=>Number(v.toFixed(2)).toString()},
+        valueFormatter:(v:number|null)=>typeof v==='number'&&Number.isFinite(v)?Number(v.toFixed(2)).toString():'未采集'},
       xAxis:{type:'value',min:0,max:Math.max(1,...data.map(v=>v[0])),splitNumber:5,
         axisLabel:{color:axisColor,fontSize:10,hideOverlap:true,formatter:(n:number)=>Number((n/1000).toFixed(3))+'s'},
         axisPointer:{label:{formatter:({value}:{value:number})=>Number(value).toFixed(1)+' ms'}},

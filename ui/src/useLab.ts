@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import type {Mode, Variables} from './types'
 import {builtIn,delayBetween,initialFrame,modelRun,runKey,type Run} from './recording'
 import {liveRun} from './service'
+import {playbackClock} from './models/playback'
 import {byId,extractSource} from './catalog'
 import {configuredPoolSource,poolDefaults,poolTimeline,type PoolConfig,type Preset} from './models/pool'
 import {aqsTransition,scriptedAqs,startAqs,type AqsAction,type AqsMode} from './models/aqs'
@@ -36,6 +37,7 @@ export function useLab(startId:string,startTabs:string[],teaching:boolean) {
   const session=useMemo(()=>sessions[active]??defaults(active),[active,sessions])
   const {mode,preset,options,index,aqsMode,useImported}=session
   const [playing,setPlaying]=useState(false)
+  const timing=useRef<{run:Run;speed:number;clock:ReturnType<typeof playbackClock>}|null>(null)
   const [speed,setSpeed]=useState(1)
   const [liveId,setLiveId]=useState<string|null>(null)
   const worker=useRef<ReturnType<typeof liveRun>|null>(null)
@@ -84,16 +86,24 @@ export function useLab(startId:string,startTabs:string[],teaching:boolean) {
     setPlaying(v=>!v)
   },[run,session.busy,playing,pos,last,patch])
   useEffect(()=>{
-    if(!playing||!run||!event)return
-    if(last===pos){setPlaying(false);return}
-    // Schedule only when playing. Batch same-frame samples in wall-clock mode; individual steps remain accessible.
-    let to=pos+1
-    let ms=delayBetween(event,run.events[to],teaching,speed)
-    if(!teaching) {
-      while(to<last && delayBetween(event,run.events[to+1],false,speed)<=1000/30)to++
-      ms=Math.max(1000/30,delayBetween(event,run.events[to],false,speed))
+    if(!playing||!run||!event){timing.current=null;return}
+    if(last===pos){timing.current=null;setPlaying(false);return}
+    // Teaching mode keeps even simultaneous events readable. Original timing
+    // uses one clock per uninterrupted segment, including at non-unit speeds.
+    if(teaching){
+      timing.current=null
+      const ms=delayBetween(event,run.events[pos+1],true,speed)
+      const timer=window.setTimeout(()=>patch({index:pos+1}),ms)
+      return ()=>window.clearTimeout(timer)
     }
-    const timer=window.setTimeout(()=>patch({index:to}),ms)
+    const previous=timing.current
+    if(!previous||previous.run!==run||previous.speed!==speed||previous.clock.index!==pos){
+      timing.current={run,speed,clock:playbackClock(run.events,pos,speed,performance.now())}
+    }
+    const {clock}=timing.current!
+    const ms=clock.nextDelay(performance.now())
+    if(ms===null){setPlaying(false);return}
+    const timer=window.setTimeout(()=>patch({index:clock.advance(performance.now())}),ms)
     return ()=>window.clearTimeout(timer)
   },[playing,run,event,last,pos,teaching,speed,patch])
   const open=(id:string)=>{

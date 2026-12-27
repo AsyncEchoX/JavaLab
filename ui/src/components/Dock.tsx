@@ -2,7 +2,7 @@ import {lazy,Suspense,useEffect,useRef,useState} from 'react'
 import {Activity,ChevronDown,ChevronUp,SquareTerminal,Rows3,Radio,Database} from 'lucide-react'
 import {byteSize,time,type Run} from '../recording'
 import type {Lab} from '../useLab'
-import {metrics,type Metric} from '../models/metrics'
+import {measuredCpu,metrics,type Metric} from '../models/metrics'
 import {JfrTable} from '../views/JvmView'
 
 const Curve=lazy(()=>import('./Curve'))
@@ -38,7 +38,9 @@ function ChartBox({lab,small,dark}:{lab:Lab;small?:boolean;dark:boolean}) {
   const model=run.origin==='model'
   const isPool=lab.active==='pool'
   const metric=small||model||!isPool&&choice==='pool'?(isPool?'pool':'memory'):choice
-  if(model&&!isPool||metric!=='pool'&&!run.samples.length)return <Empty>原理模型不采集 JVM 指标。真实实验回放或本机实测可查看性能曲线。</Empty>
+  if(model&&!isPool)return <Empty>原理模型不采集 JVM 指标。真实实验回放或本机实测可查看性能曲线。</Empty>
+  if(metric!=='pool'&&!run.samples.length)return <Empty>{run.status==='running'?'等待第一份 JVM 采样…':'本次记录没有 JVM 采样。'}</Empty>
+  const missingCpu=metric==='cpu'&&!run.samples.some(s=>measuredCpu(s.cpuMs)!==null)
   return <div className={'chart-box '+(small?'small':'')}>
     <div className="chart-title">
       {small?<b>{model?'模型时钟':isPool?'调度趋势':'堆内存'}</b>:
@@ -47,7 +49,8 @@ function ChartBox({lab,small,dark}:{lab:Lab;small?:boolean;dark:boolean}) {
       {metrics[metric].map(name=><span key={name}>{name}</span>)}
       {!small&&<small className="ml-auto">{model?'教学模型':metric==='pool'?'事件时间':'JMX · 平台线程采样'} · 单击曲线定位</small>}
     </div>
-    <Suspense fallback={null}><Curve run={run} pos={pos} seek={seek} metric={metric} dark={dark}/></Suspense>
+    {missingCpu?<Empty>本次记录未提供进程 CPU 时间。</Empty>:
+      <Suspense fallback={null}><Curve run={run} pos={pos} seek={seek} metric={metric} dark={dark}/></Suspense>}
   </div>
 }
 function Empty({children}:{children:React.ReactNode}){return <div className="dock-empty">{children}</div>}
