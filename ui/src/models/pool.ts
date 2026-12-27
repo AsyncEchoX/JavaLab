@@ -36,7 +36,7 @@ export function poolDefaults(preset:Preset):PoolConfig {
 }
 
 export function poolError(c:PoolConfig):string {
-  if (!Object.hasOwn(presets,c.preset) || !queues.includes(c.queueType) || !policies.includes(c.rejectionPolicy)) return '队列、拒绝策略或场景无效'
+  if (typeof c.allowCoreThreadTimeOut!=='boolean' || typeof c.preset!=='string' || !Object.hasOwn(presets,c.preset) || !queues.includes(c.queueType) || !policies.includes(c.rejectionPolicy)) return '队列、拒绝策略或场景无效'
   for(const [key,label,min,max] of poolNumbers) {
     if (!Number.isInteger(c[key])||c[key]<min||c[key]>max) return label+' 需是 '+min+' 至 '+max+' 的整数'
   }

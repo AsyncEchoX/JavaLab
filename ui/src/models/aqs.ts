@@ -10,6 +10,7 @@ export type AqsSnapshot = {
   condition:string[]
   mode:AqsMode
   holders:string[]
+  reacquiring:string[]
   phase:Record<string,Phase>
   refLine:number
   head:boolean
@@ -23,7 +24,7 @@ export const phaseNames:Record<Phase,string> = {
 
 export function startAqs(mode:AqsMode):LabEvent {
   const exclusive=mode==='exclusive'
-  const initial:AqsSnapshot={mode,state:exclusive?0:2,owner:null,queue:[],condition:[],phase:{},holders:[],refLine:554,head:false}
+  const initial:AqsSnapshot={mode,state:exclusive?0:2,owner:null,queue:[],condition:[],phase:{},holders:[],reacquiring:[],refLine:554,head:false}
   return describe(initial,'初始',exclusive?'互斥器尚未被持有，state 为 0':'共享同步器有两份可用许可，state 为 2',exclusive?24:47,1,'init')
 }
 
@@ -46,7 +47,8 @@ export function allowed(s:AqsSnapshot,actor:string,action:AqsAction):boolean {
     case 'enqueue':return p==='failed'
     case 'park':return p==='queued' && !(s.queue[0]===actor && (s.mode==='exclusive'?s.state===0:s.state>0))
     case 'release':return held
-    case 'cancel':return s.queue.includes(actor)
+    // A signalled condition waiter must reacquire even when interrupted (21 GA L1718).
+    case 'cancel':return s.queue.includes(actor) && !s.reacquiring.includes(actor)
     case 'await':return s.mode==='exclusive' && held
     case 'signal':return s.mode==='exclusive' && held && s.condition.length>0
   }
@@ -78,7 +80,7 @@ export function aqsTransition(prev:LabEvent,actor:string,action:AqsAction):LabEv
       if (!available) {
         if (s.queue.includes(actor)) {
           s.phase[actor]='queued'
-          return next('唤醒后资源已被拿走，仍在队首，可重新阻塞',35,704,'retry')
+          return next('唤醒后资源已被拿走，仍在队首，可重新阻塞',35,709,'retry')
         }
         s.phase[actor]='failed'
         return next(exclusive?'CAS 期望 0，当前值为 1，独占获取失败':'当前没有可用许可，共享获取失败',exclusive?27:56,exclusive?568:707,'cas-failed')
@@ -86,12 +88,13 @@ export function aqsTransition(prev:LabEvent,actor:string,action:AqsAction):LabEv
       const fromQueue=s.queue[0]===actor
       if (fromQueue) s.queue.shift()
       delete s.phase[actor]
+      s.reacquiring=s.reacquiring.filter(a=>a!==actor)
       s.holders.push(actor)
       if (exclusive) {s.owner=actor;s.state=1}
       else s.state--
       const result=exclusive?actor+' 通过 CAS 把 state 从 0 改为 1，成为独占持有者':actor+' 获得一份许可，剩余 '+s.state
       return next(result+(fromQueue?'。成功的队首节点成为新的 head':'')+(!exclusive&&fromQueue?wake():''),
-        exclusive?(fromQueue?35:25):48,fromQueue?715:568,'acquire')
+        exclusive?(fromQueue?35:25):48,fromQueue?717:568,'acquire')
     }
     case 'enqueue':
       s.head=true
@@ -123,6 +126,7 @@ export function aqsTransition(prev:LabEvent,actor:string,action:AqsAction):LabEv
       const waiter=s.condition.shift()!
       s.head=true
       s.queue.push(waiter)
+      s.reacquiring.push(waiter)
       s.phase[waiter]='transferred'
       return next('将 '+waiter+' 从条件队列移到同步队列。'+actor+' 仍持有互斥器',44,1506)
     }

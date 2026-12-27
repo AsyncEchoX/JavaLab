@@ -1,4 +1,5 @@
 import type { LabEvent, Lesson, Variables } from './types'
+import {poolError,poolDefaults,type Preset,type PoolConfig} from './models/pool'
 
 export type Sample = {
   atMs: number; heapUsed: number; heapCommitted: number; nonHeapUsed: number; threads: number
@@ -39,7 +40,7 @@ const object = (x:unknown):x is Record<string,unknown> => x !== null && typeof x
 const finite = (x:unknown):x is number => typeof x === 'number' && Number.isFinite(x)
 const str = (x:unknown):x is string => typeof x === 'string'
 const strings = (x:unknown) => Array.isArray(x) && x.every(str)
-const scalarMap = (x:unknown) => object(x) && Object.values(x).every(v=>str(v)||finite(v)||typeof v==='boolean')
+const scalarMap = (x:unknown):x is Variables => object(x) && Object.values(x).every(v=>str(v)||finite(v)||typeof v==='boolean')
 
 function validateTree(value:unknown, depth=0) {
   if (depth > 24) throw new Error('记录结构过深')
@@ -60,11 +61,35 @@ export function readRecording(data:unknown, ids:Set<string>, fromFile=false): Ru
     || data.events.length>1500 || data.eventCount!==data.events.length || !finite(data.durationMs)
     || !str(data.startedAt) || Number.isNaN(Date.parse(data.startedAt)))
     throw new Error('记录版本、实验编号或事件数量不合法')
+  if(data.experimentId==='pool') {
+    const preset=(data.options.preset??'burst') as Preset
+    if(typeof preset!=='string'||poolError({...poolDefaults(preset),...data.options} as PoolConfig))throw new Error('回放线程池参数无效')
+  }
+  if(data.options.source!==undefined && (!str(data.options.source)||new TextEncoder().encode(data.options.source).length>16_384))throw new Error('回放源码超过 16 KiB')
   let lastTime = 0
   for (const [i,e] of data.events.entries()) {
     if (!object(e) || e.seq!==i+1 || !finite(e.atMs) || e.atMs < lastTime || !str(e.message) || !str(e.actor)
       || !str(e.kind) || !scalarMap(e.vars) || !object(e.threads) || !Object.values(e.threads).every(str) ||
       !finite(e.line) || !Number.isInteger(e.line) || e.line<0) throw new Error('无效事件 #' + (i+1))
+    if(fromFile && data.experimentId==='pool'){
+      const v=e.view
+      const id=(n:unknown)=>finite(n)&&Number.isInteger(n)&&n>0&&n<=32
+      if(!object(v)||!Array.isArray(v.workers)||v.workers.length>16||
+        !v.workers.every(w=>object(w)&&str(w.name)&&(w.task===null||id(w.task))&&str(w.state)&&finite(w.uses))||
+        ![v.queue,v.completed,v.failed,v.rejected,v.dropped].every(a=>Array.isArray(a)&&a.length<=128&&a.every(id))||
+        ![v.task,v.callerTask].every(t=>t===null||id(t))||
+        ![e.vars.active,e.vars.queued,e.vars.max,e.vars.core,e.vars.taskCount,e.vars.avgWaitMs,e.vars.throughput,e.vars.queueCapacity].every(finite))
+        throw new Error('线程池记录缺少有效快照')
+    }
+    if(fromFile&&data.experimentId==='cas'){
+      const v=e.view
+      if(!object(v)||!finite(v.value)||!Array.isArray(v.attempts)||v.attempts.length>12||
+        !v.attempts.every(a=>object(a)&&str(a.actor)&&finite(a.expected)&&finite(a.next)&&str(a.result)))throw new Error('CAS 记录缺少有效快照')
+    }
+    if(fromFile&&data.experimentId==='aqs'){
+      const v=e.view
+      if(!object(v)||!finite(v.state)||!(v.owner===null||str(v.owner))||!strings(v.queue)||!strings(v.condition))throw new Error('同步队列快照无效')
+    }
     lastTime=e.atMs
   }
   const env = data.environment, lim = data.limits
@@ -74,7 +99,7 @@ export function readRecording(data:unknown, ids:Set<string>, fromFile=false): Ru
     || !object(lim) || ![lim.heapMb,lim.workers,lim.timeoutMs,lim.bytes].every(finite)) throw new Error('执行环境信息缺失')
   if (!Array.isArray(data.samples) || !data.samples.every(s=>object(s) &&
       [s.atMs,s.heapUsed,s.heapCommitted,s.nonHeapUsed,s.threads,s.peak,s.daemon,s.classes,s.gcCount,s.gcMs].every(finite))
-    || !Array.isArray(data.gc) || !data.gc.every(g=>object(g) && str(g.raw) &&
+    || !Array.isArray(data.gc) || !data.gc.every(g=>object(g) && str(g.raw) && [g.uptimeMs,g.id,g.before,g.after,g.pauseMs].every(v=>v===undefined||finite(v)) &&
       (g.phase===undefined || (str(g.phase) && [g.pauseMs,g.before,g.after,g.capacity].every(finite))))
     || !strings(data.diagnostics)) throw new Error('监测记录格式不正确')
   if (!fromFile && data.origin!=='cloud') throw new Error('内置回放缺少云端来源标记')
@@ -102,8 +127,8 @@ async function digest(bytes:ArrayBuffer) {
 }
 
 export async function importRecords(file:File, ids:Set<string>):Promise<Map<string,Run>> {
+  if (file.size>16*1024*1024) throw new Error('导入文件不能超过 16 MiB')
   const raw = new Uint8Array(await file.arrayBuffer())
-  if (raw.byteLength>16*1024*1024) throw new Error('导入文件不能超过 16 MiB')
   const records = new Map<string,Run>()
   const parse = (data:Uint8Array) => {
     const run=readRecording(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data)),ids,true)
@@ -155,10 +180,13 @@ export async function importRecords(file:File, ids:Set<string>):Promise<Map<stri
 }
 
 export function initialFrame(run:Run):number {
-  const target: Record<string,string> = { pool:'reject', cas:'cas', 'thread-state':'state' }
+  const targets:Record<string,string>={
+    pool:'reject',aqs:'signal',cas:'cas','jvm-stack':'frame-return',hashmap:'put',
+    bytecode:'model-step','stack-frame':'model-step',locals:'model-step','operand-stack':'model-step','method-call':'model-step'
+  }
   const id=run.experimentId
-  if (id==='pool') return Math.max(0,run.events.findIndex(e=>e.kind===target.pool))
-  return 0
+  if(id==='thread-state') return Math.min(2,run.events.length-1)
+  return Math.max(0,run.events.findIndex(e=>e.kind===targets[id]))
 }
 
 // In teaching mode simultaneous operations remain individually inspectable. Original timestamps stay visible.
