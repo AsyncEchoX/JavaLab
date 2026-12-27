@@ -91,7 +91,7 @@ OpenJDK 21 GA 的 Node 使用 prev、next、waiter 和 status。状态位包括 
 
 会合时先做最多 128 次短暂自旋，再用 [awaitAdvanceInterruptibly](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/Phaser.java#L780) 等待最多两秒。这允许两个工作线程接近同时进入待测区，同时给慢机器提供有时限的阻塞路径。关于分布，测试只断言计数守恒和两个 volatile 字段不出现 00，普通字段的任何合法分布都会保留。
 
-本次内置的[云端样本](../recordings/reordering.json) 在 2026-12-27 01:58:03 UTC 启动。按 00、01、10、11 排列，普通字段四种结果的次数分别为 689、1,012、1,369、2，volatile 字段为 0、2,513、326、233。两组各有 3,072 次观测，未根据某种结果是否出现筛选录制。该分布只描述这一批样本。
+对照用的[首轮云端样本](https://github.com/AsyncEchoX/JavaLab/blob/062f74ccfeef22ef65ecc35d2103fa9ae257193e/recordings/reordering.json) 在 2026-12-27 01:58:03 UTC 启动。按 00、01、10、11 排列，普通字段四种结果的次数分别为 689、1,012、1,369、2，volatile 字段为 0、2,513、326、233。两组各有 3,072 次观测，未根据某种结果是否出现筛选录制。该分布只描述这一批样本。
 
 ## 云端复核
 

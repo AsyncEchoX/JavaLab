@@ -6,7 +6,7 @@
 
 - 62 个专题均有 Java 源码、步骤、结论、问答和误区讲解。59 个专题有子 JVM 录制数据，占 95.2%。其余 3 个专题只作教学模拟，分别是标记清除、复制算法、标记整理。
 - 在 JDK `21.0.13.1+2-LTS` 上编译 91 份示例，包含 62 份默认源码、5 套线程池参数和 12 个集合实验各两组边界参数。检查使用 JavaCompiler、`--release 21` 和 `-proc:none`，仅编译界面示例，不加载或运行生成的类。
-- Codex Cloud · Linux · 21.0.13.1+2-LTS 于 `2026-12-27T01:57:33.142Z` 开始录制。已校验 63 份文件的 SHA-256、环境信息和 757 个事件。其中 740 个事件定位到带讲解的代码行，17 个编译、反汇编、索引或 JFR 事件属于整个程序，行号为 0。
+- Codex Cloud · Linux · 21.0.13.1+2-LTS 于 `2026-12-27T02:21:06.960Z` 开始录制。已校验 63 份文件的 SHA-256、环境信息和 757 个事件。其中 740 个事件定位到带讲解的代码行，17 个编译、反汇编、索引或 JFR 事件属于整个程序，行号为 0。
 - 模拟共 602 步，均有代码行定位。线程池计入 5 套预设，AQS 计入独占和共享两条演示路径。交互中由用户额外创建的路径不计入固定步骤数。
 - 44 个 Java 源码引用同时匹配了 JDK 的 `lib/src.zip`。6 个 HotSpot C++ 锚点和 12 个官方规范锚点按已核验的来源记录检查。源码位置固定使用 OpenJDK `jdk-21+35`，补丁版可能移动同一声明，表中另列本次编译环境对应行。
 
@@ -26,14 +26,14 @@
 
 | 专题 | 观测方式 | 录制 | 事件 | 模拟 | 讲解 | 问答 / 误区 | JDK 21 依据 | 运行时行 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| AQS 同步队列 `aqs` | AQS 子类观测 | [1](recordings/aqs.json) | 18 | 25 | 58 | 4 / 3 | [AbstractQueuedSynchronizer.java L670](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/locks/AbstractQueuedSynchronizer.java#L670) | 704 |
+| AQS 同步队列 `aqs` | AQS 子类观测 | [1](recordings/aqs.json) | 18 | 25 | 59 | 4 / 4 | [AbstractQueuedSynchronizer.java L670](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/locks/AbstractQueuedSynchronizer.java#L670) | 704 |
 
 ## 并发（23）
 
 | 专题 | 观测方式 | 录制 | 事件 | 模拟 | 讲解 | 问答 / 误区 | JDK 21 依据 | 运行时行 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
 | 线程创建与生命周期 `thread-create` | 子 JVM 观测 | [1](recordings/thread-create.json) | 6 | 5 | 13 | 3 / 2 | [Thread.java L1521](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/lang/Thread.java#L1521) | 1521 |
-| 线程状态转换 `thread-state` | 子 JVM 观测 | [1](recordings/thread-state.json) | 6 | 6 | 25 | 3 / 2 | [Thread.java L2664](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/lang/Thread.java#L2664) | 2665 |
+| 线程状态转换 `thread-state` | 子 JVM 观测 | [1](recordings/thread-state.json) | 6 | 6 | 26 | 3 / 2 | [Thread.java L2664](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/lang/Thread.java#L2664) | 2665 |
 | synchronized 监视器 `synchronized` | 子 JVM 观测 | [1](recordings/synchronized.json) | 5 | 5 | 15 | 2 / 2 | [JLS §17.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.1) | — |
 | ReentrantLock 可重入锁 `reentrant-lock` | 子 JVM 观测 | [1](recordings/reentrant-lock.json) | 7 | 7 | 22 | 2 / 2 | [ReentrantLock.java L172](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/locks/ReentrantLock.java#L172) | 172 |
 | 公平锁与非公平锁 `fair-lock` | 子 JVM 观测 | [1](recordings/fair-lock.json) | 11 | 7 | 20 | 2 / 2 | [ReentrantLock.java L253](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/locks/ReentrantLock.java#L253) | 253 |
