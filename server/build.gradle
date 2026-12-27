@@ -12,3 +12,5 @@ test {
     dependsOn ':worker:installDist'
     systemProperty 'lab.worker', rootProject.file('worker/build/install/worker/lib').absolutePath
 }
+
+processResources { from(rootProject.file('catalog.json')) }

@@ -1,0 +1,20 @@
+{
+  "pool": ["pool"],
+  "concurrency": [
+    "thread-create", "thread-state", "synchronized", "reentrant-lock", "fair-lock", "cas", "aba",
+    "atomic-integer", "volatile", "happens-before", "reordering", "aqs", "condition", "lock-support",
+    "count-down-latch", "cyclic-barrier", "semaphore", "thread-local", "completable-future",
+    "deadlock", "livelock", "starvation", "producer-consumer", "virtual-thread"
+  ],
+  "jvm": [
+    "java-run", "bytecode", "class-loading", "delegation", "runtime-areas", "jvm-stack",
+    "stack-frame", "locals", "operand-stack", "method-call", "object-create", "object-layout",
+    "references", "reachability", "gc-roots", "reference-types", "generational", "g1",
+    "memory-leak", "oom", "stack-overflow", "jit"
+  ],
+  "collections": [
+    "arraylist", "linkedlist", "hashmap", "hashmap-collision", "hashmap-resize", "hashmap-tree",
+    "linkedhashmap", "lru", "concurrenthashmap", "priorityqueue", "treemap", "arraydeque"
+  ],
+  "simulation": ["mark-sweep", "copying", "mark-compact"]
+}

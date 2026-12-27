@@ -12,7 +12,7 @@ subprojects {
         useJUnitPlatform()
         maxHeapSize = '256m'
         jvmArgs '-Dfile.encoding=UTF-8', '-XX:ActiveProcessorCount=4'
-        testLogging { events 'failed', 'skipped'; exceptionFormat 'full' }
+        testLogging { events 'failed', 'skipped'; exceptionFormat = 'full' }
     }
     dependencies {
         testImplementation platform('org.junit:junit-bom:5.12.2')
