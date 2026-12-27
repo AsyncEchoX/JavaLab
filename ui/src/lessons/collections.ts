@@ -257,7 +257,7 @@ class Demo { // 把冲突键的行为暴露出来
   },
   {
     id: 'hashmap-resize', group: 'collections', title: 'HashMap 扩容与分桶',
-    summary: '把 1、9、17 放进同一个桶，再越过阈值。根据旧容量对应的那一位，预测哪个键将迁走。',
+    summary: '本例初始容量设为 8 时，1、9、17 会进入同一桶。根据旧容量对应的那一位，预测扩容时哪个键会迁走。',
     reference: { path: 'java/util/HashMap.java', symbol: 'resize()', line: 683 },
     source: `import java.util.HashMap; // 使用整数键直接观察低位
 class Demo { // 单独观察负载触发的扩容
@@ -271,7 +271,7 @@ class Demo { // 单独观察负载触发的扩容
         for (int k = 2; map.size() <= n * 3 / 4; k++) { // 补充不同键直到越过旧阈值
             map.put(k, k); // 新映射使 size 大于 threshold 时触发扩容
         }
-        System.out.println(map.size()); // 默认容量下第 7 条映射触发扩容
+        System.out.println(map.size()); // 表长为 8 时，第 7 条映射触发扩容
     }
 }`,
     steps: [
@@ -284,7 +284,7 @@ class Demo { // 单独观察负载触发的扩容
     conclusion: '翻倍后多出一位掩码。链表中 (hash & oldCapacity) 为 0 的节点留在原桶，其余移动到原下标加旧容量的桶。两组分别保留原来的相对顺序。',
     questions: [
       ['扩容需要重新调用每个键的 hashCode 吗？', '这条路径读取节点中已保存的扰动哈希。通过新增的那一位判断迁移方向，无须重新调用用户的 hashCode。'],
-      ['默认长度 8，插入第 6 条为何还没有扩容？', 'putVal 在新增映射后检查 ++size > threshold，默认阈值为 6。因此正常负载路径到第 7 条才扩容。'],
+      ['本例表长为 8 时，插入第 6 条为何还没有扩容？', '默认负载因子为 0.75，表长为 8 时阈值为 6。putVal 新增映射后检查 ++size > threshold，因此第 7 条才会触发这次扩容。无参构造的 HashMap 首次分配通常有 16 个桶。'],
       ['只有超过负载阈值才扩容吗？', '容量小于 64 时，过长冲突链触发 treeifyBin 也可能优先扩容。请对照树化实验。'],
     ],
     pitfalls: ['覆盖已有键通常不会增加 size，也不会走上述新增映射的阈值判断。', '扩容保留的是链表拆分后各组的相对顺序，HashMap 没有全表迭代顺序承诺。'],
@@ -313,7 +313,7 @@ class Demo { // 为同哈希的键提供确定的比较顺序
     }
 }`,
     steps: [
-      step(12, '已有 8 个同哈希键，put 新键的路径仍停在链表。', { size: 8, capacity: 64, 节点类型: 'Node' }, treeBin('put(K8, 8)', 8, sequence(8))),
+      step(12, '放入第 8 个同哈希键后，桶内仍是一条链表。', { size: 8, capacity: 64, 节点类型: 'Node' }, treeBin('put(K8, 8)', 8, sequence(8))),
       step(12, '第 9 个不同键进入，容量为 64，满足树化条件。', { size: 9, capacity: 64, 节点类型: 'TreeNode' }, treeBin('put(K9, 9)', 9, [], [[4, 'B', 2, 6], [1, 'B'], [2, 'R', 1, 3], [3, 'B'], [5, 'B'], [6, 'R', 5, 8], [7, 'R'], [8, 'B', 7, 9], [9, 'R']])),
       step(15, '插满 12 个再逆序删除到剩 6 个。此时仍然有左右子树。', { size: 6, 节点类型: 'TreeNode' }, treeBin('remove(K7)', 7, [], [[4, 'B', 2, 6], [1, 'B'], [2, 'R', 1, 3], [3, 'B'], [5, 'R'], [6, 'B', 5]])),
       step(15, '继续删到余下四个节点。根的左孩子已没有左孩子。', { size: 4, 节点类型: 'TreeNode' }, treeBin('remove(K5)', 5, [], [[2, 'B', 1, 4], [4, 'B', 3], [1, 'B'], [3, 'R']])),

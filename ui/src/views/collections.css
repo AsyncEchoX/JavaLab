@@ -216,7 +216,7 @@
 .cl-bits:last-child strong { color: var(--accent); }
 .cl-bucket-grid {
   display: grid;
-  grid-template-columns: repeat(var(--cl-columns), minmax(17px, 1fr));
+  grid-template-columns: repeat(var(--cl-columns), minmax(17px, 45px));
   gap: 5px 3px;
   max-width: 100%;
 }
@@ -286,7 +286,7 @@
   .cl-bits { grid-template-columns: 1fr auto; gap: 1px 6px; }
   .cl-bits code { grid-row: 2; grid-column: 1 / -1; font-size: 12px; }
   .cl-bits strong { grid-row: 1; grid-column: 2; }
-  .cl-bucket-grid { grid-template-columns: repeat(min(8, var(--cl-columns)), minmax(0, 1fr)); }
+  .cl-bucket-grid { grid-template-columns: repeat(min(8, var(--cl-columns)), minmax(0, 45px)); }
   .cl-deque { grid-template-columns: 1fr; justify-items: center; }
   .cl-ring-notes { grid-template-columns: repeat(2, 1fr); }
   .cl-ring-notes .cl-label { display: none; }
