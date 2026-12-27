@@ -1,0 +1,142 @@
+import type { LabEvent } from '../types'
+
+export type AqsMode = 'exclusive' | 'shared'
+export type AqsAction = 'try'|'enqueue'|'park'|'release'|'cancel'|'await'|'signal'
+type Phase = 'failed'|'queued'|'parked'|'woken'|'transferred'
+export type AqsSnapshot = {
+  state:number
+  owner:string|null
+  queue:string[]
+  condition:string[]
+  mode:AqsMode
+  holders:string[]
+  phase:Record<string,Phase>
+  refLine:number
+  head:boolean
+}
+export const actions:Record<AqsAction,string> = {
+  try:'尝试获取', enqueue:'入队', park:'阻塞', release:'释放', cancel:'取消等待', await:'await', signal:'signal'
+}
+export const phaseNames:Record<Phase,string> = {
+  failed:'申请失败',queued:'已入队',parked:'阻塞中',woken:'唤醒待试',transferred:'已转移'
+}
+
+export function startAqs(mode:AqsMode):LabEvent {
+  const exclusive=mode==='exclusive'
+  const initial:AqsSnapshot={mode,state:exclusive?0:2,owner:null,queue:[],condition:[],phase:{},holders:[],refLine:554,head:false}
+  return describe(initial,'初始',exclusive?'互斥器尚未被持有，state 为 0':'共享同步器有两份可用许可，state 为 2',exclusive?24:47,1,'init')
+}
+
+function describe(s:AqsSnapshot,actor:string,message:string,line:number,seq:number,kind:string):LabEvent {
+  const threads:Record<string,string>={}
+  for(const name of ['A','B','C']) {
+    threads[name]=s.condition.includes(name)||s.phase[name]==='parked'||s.phase[name]==='transferred'?'WAITING':'RUNNABLE'
+  }
+  return {seq,atMs:(seq-1)*760,kind,actor,message,line,
+    vars:{state:s.state,mode:s.mode,owner:s.owner??'无',queued:s.queue.length,condition:s.condition.length,
+      'OpenJDK 21 行号':s.refLine},
+    threads,view:s}
+}
+
+export function allowed(s:AqsSnapshot,actor:string,action:AqsAction):boolean {
+  const p=s.phase[actor], held=s.holders.includes(actor)
+  if (s.condition.includes(actor)) return false
+  switch (action) {
+    case 'try':return !held && (!p || p==='woken' || p==='failed' || p==='queued' && s.queue[0]===actor)
+    case 'enqueue':return p==='failed'
+    case 'park':return p==='queued' && !(s.queue[0]===actor && (s.mode==='exclusive'?s.state===0:s.state>0))
+    case 'release':return held
+    case 'cancel':return s.queue.includes(actor)
+    case 'await':return s.mode==='exclusive' && held
+    case 'signal':return s.mode==='exclusive' && held && s.condition.length>0
+  }
+}
+
+/**
+ * An explicit three-actor teaching model, not an inspection of private JDK fields.
+ * Exclusive is non-reentrant. Shared permits are balanced per actor in this example.
+ * refLine references OpenJDK jdk-21+35 AbstractQueuedSynchronizer.java.
+ */
+export function aqsTransition(prev:LabEvent,actor:string,action:AqsAction):LabEvent {
+  const s = structuredClone(prev.view as AqsSnapshot)
+  if (!['A','B','C'].includes(actor) || !allowed(s,actor,action)) throw new Error('该线程当前不能执行此操作')
+  const exclusive=s.mode==='exclusive'
+  const next=(message:string,line:number,refLine:number,kind:string=action) => {
+    s.refLine=refLine
+    return describe(s,actor,message,line,prev.seq+1,kind)
+  }
+  const wake=()=>{
+    const first=s.queue[0]
+    if (!first) return ''
+    const parked=s.phase[first]==='parked'||s.phase[first]==='transferred'
+    s.phase[first]='woken'
+    return parked?'，唤醒 '+first+'。它仍需重新获取':'，队首 '+first+' 可以重试'
+  }
+  switch(action) {
+    case 'try':{
+      const available=exclusive?s.state===0:s.state>0
+      if (!available) {
+        if (s.queue.includes(actor)) {
+          s.phase[actor]='queued'
+          return next('唤醒后资源已被拿走，仍在队首，可重新阻塞',35,704,'retry')
+        }
+        s.phase[actor]='failed'
+        return next(exclusive?'CAS 期望 0，当前值为 1，独占获取失败':'当前没有可用许可，共享获取失败',exclusive?27:56,exclusive?568:707,'cas-failed')
+      }
+      const fromQueue=s.queue[0]===actor
+      if (fromQueue) s.queue.shift()
+      delete s.phase[actor]
+      s.holders.push(actor)
+      if (exclusive) {s.owner=actor;s.state=1}
+      else s.state--
+      const result=exclusive?actor+' 通过 CAS 把 state 从 0 改为 1，成为独占持有者':actor+' 获得一份许可，剩余 '+s.state
+      return next(result+(fromQueue?'。成功的队首节点成为新的 head':'')+(!exclusive&&fromQueue?wake():''),
+        exclusive?(fromQueue?35:25):48,fromQueue?715:568,'acquire')
+    }
+    case 'enqueue':
+      s.head=true
+      s.queue.push(actor)
+      s.phase[actor]='queued'
+      return next(actor+' 通过尾指针 CAS 加入同步队列，尚未阻塞',exclusive?31:58,741)
+    case 'park':
+      s.phase[actor]='parked'
+      return next('标记 WAITING 并复查获取条件，随后通过 LockSupport.park 等待',exclusive?31:58,754)
+    case 'release':
+    case 'await':{
+      s.holders=s.holders.filter(h=>h!==actor)
+      if(exclusive){s.owner=null;s.state=0}
+      else s.state++
+      if(action==='await'){
+        s.condition.push(actor)
+        return next(actor+' 进入条件队列并完全释放互斥器'+wake(),36,1559,'condition-wait')
+      }
+      return next((exclusive?'释放互斥器，state 回到 0':'归还一个许可，state 变为 '+s.state)+wake(),exclusive?46:59,exclusive?1058:1145)
+    }
+    case 'cancel':{
+      const first=s.queue[0]===actor
+      s.queue=s.queue.filter(item=>item!==actor)
+      delete s.phase[actor]
+      const free=exclusive?s.state===0:s.state>0
+      return next('模拟可中断获取被取消，略去已取消节点的清理过程'+(first&&free?wake():''),29,822)
+    }
+    case 'signal':{
+      const waiter=s.condition.shift()!
+      s.head=true
+      s.queue.push(waiter)
+      s.phase[waiter]='transferred'
+      return next('将 '+waiter+' 从条件队列移到同步队列。'+actor+' 仍持有互斥器',44,1506)
+    }
+  }
+}
+
+export function scriptedAqs(mode:AqsMode) {
+  const timeline=[startAqs(mode)]
+  const actions:(readonly [string,AqsAction])[]=mode==='exclusive'?[
+    ['A','try'],['B','try'],['B','enqueue'],['B','park'],['C','try'],['C','enqueue'],['C','park'],['C','cancel'],
+    ['A','await'],['B','try'],['B','signal'],['B','release'],['A','try'],['A','release']
+  ]:[
+    ['A','try'],['B','try'],['C','try'],['C','enqueue'],['C','park'],['A','release'],['C','try'],['B','release'],['C','release']
+  ]
+  for (const [actor,action] of actions) timeline.push(aqsTransition(timeline.at(-1)!,actor,action))
+  return timeline
+}
