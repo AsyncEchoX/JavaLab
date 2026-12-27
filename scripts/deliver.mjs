@@ -70,6 +70,7 @@ const body=[
   '',
   '- 两个平台 JUnit 全部通过，失败、错误及跳过均为零。',
   '- Linux 上的 TypeScript 检查、Vite 构建及 '+linux.frontend+' 项前端测试通过。浏览器检查 '+linux.ui+' 个实验并保存 '+linux.screenshots+' 张截图。',
+  '- 在紧凑窗口中逐帧检查 '+linux.playbackPaths+' 条播放路径，覆盖本轮全部 '+linux.events+' 个实测事件和 '+linux.modelFrames+' 个模拟步骤。已比对时间轴、当前事件、选中日志与画面。',
   '- Linux 压力测试发起 '+stress.requests+' 次请求，启动 '+stress.launches+' 个实验 JVM 并清理 '+stress.cleanups+' 个。收到 '+stress.events+' 条实验事件和 '+stress.samples+' 条监控采样。测试包含预期的超限拒绝、取消、忙碌响应及后续恢复。',
   '- '+manifest.recorder+' 在 '+manifest.startedAt+' 开始录制，产出 '+linux.recordings+' 份记录，共 '+linux.events+' 条事件。已复核每份记录的来源提交、完成状态、事件数和 SHA-256。完整参数随 JSON 保存。',
   '- Windows Runner 使用 Electron '+pkg.devDependencies.electron+'。安装版已静默安装，便携版已解压。两者均从含中文与空格的目录启动，加载离线线程池回放、Monaco 和时间轴，运行独立子 JVM 的 CAS 实验并正常退出。',

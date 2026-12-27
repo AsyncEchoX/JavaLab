@@ -56,8 +56,12 @@ async function linuxEvidence(){
   const {results,...counts}=stress
   const manifest=await json('recordings/index.json')
   assert.equal(manifest.origin,'cloud')
+  const events=manifest.records.reduce((n,r)=>n+r.eventCount,0)
+  assert.equal(ui.playback.recorded,events)
+  assert.ok(ui.playback.modeled>0)
   const evidence={...javaTests,frontend:frontend.numPassedTests,ui:ui.tested.length,screenshots:ui.shots.length,
-    stress:{...counts,requests:results.length},recordings:manifest.records.length,events:manifest.records.reduce((n,r)=>n+r.eventCount,0)}
+    playbackPaths:ui.playback.paths.length,modelFrames:ui.playback.modeled,
+    stress:{...counts,requests:results.length},recordings:manifest.records.length,events}
   await writeFile('artifacts/linux.json',JSON.stringify(evidence,null,2)+'\n')
   await writeFile('artifacts/stress.json',JSON.stringify(stress,null,2)+'\n')
   console.log(evidence)

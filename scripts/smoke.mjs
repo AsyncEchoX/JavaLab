@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { join,resolve } from 'node:path'
 import { zipSync } from 'fflate'
 import { startBackend,root } from './backend.mjs'
+import { scanPlayback } from './scan-playback.mjs'
 
 const catalog=JSON.parse(await readFile(resolve(root,'catalog.json'),'utf8'))
 const ids=Object.values(catalog).flat()
@@ -17,6 +18,7 @@ const problems=[]
 const tested=[]
 const shots=[]
 let browser,page
+let playback
 const by=id=>page.getByTestId(id)
 const button=name=>page.getByRole('button',{name,exact:true})
 const capture=async name=>{
@@ -246,21 +248,9 @@ try {
   assert.ok(await by('favorite').locator('.star-fill').count())
   await button('切换主题').click()
   await by('panel-code').click()
-  for(const id of ids){
-    await open(id)
-    if(!catalog.simulation.includes(id)) {
-      await by('mode-simulation').click()
-      await waitFor(id,'model')
-    }
-    await by('timeline').press('End')
-    assert.equal(await page.locator('.error-notice,.session-alert').count(),0,id)
-    if(!catalog.simulation.includes(id)){
-      await by('mode-replay').click()
-      await waitFor(id)
-    }
-    tested.push(id)
-  }
   const manifest=JSON.parse(await readFile(resolve(root,'recordings/index.json'),'utf8'))
+  playback=await scanPlayback({page,ids,catalog,manifest,open,waitFor,by,button,tested})
+  console.log('逐帧核验 '+playback.paths.length+' 条路径，实测 '+playback.recorded+' 帧，模拟 '+playback.modeled+' 帧')
   const files={}
   for (const file of ['index.json',...manifest.records.map(r=>r.file)]) files[file]=await readFile(resolve(root,'recordings',file))
   await by('import').setInputFiles({name:'Experiment-Recordings.zip',mimeType:'application/zip',buffer:Buffer.from(zipSync(files))})
@@ -274,7 +264,7 @@ try {
   if(page)await capture('error').catch(()=>{})
   process.exitCode=1
 } finally {
-  await writeFile(resolve(root,'artifacts/browser-smoke.json'),JSON.stringify({status:process.exitCode?'failed':'passed',tested,shots,problems},null,2))
+  await writeFile(resolve(root,'artifacts/browser-smoke.json'),JSON.stringify({status:process.exitCode?'failed':'passed',tested,shots,playback,problems},null,2))
   await browser?.close()
   await server.close()
 }
