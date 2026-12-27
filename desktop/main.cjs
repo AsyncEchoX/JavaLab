@@ -1,5 +1,5 @@
 'use strict'
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session } = require('electron')
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session, screen } = require('electron')
 const { spawn } = require('node:child_process')
 const { randomBytes } = require('node:crypto')
 const { existsSync, mkdirSync, writeFileSync, appendFileSync, statSync, renameSync } = require('node:fs')
@@ -8,6 +8,8 @@ const { createInterface } = require('node:readline')
 const { once } = require('node:events')
 const { setTimeout: delay } = require('node:timers/promises')
 const {windowsPaths}=require('./windows-paths.cjs')
+const {restoreWindow}=require('./window.cjs')
+const {pathToFileURL}=require('node:url')
 
 const smoke = process.argv.includes('--smoke-test')
 const root = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '..')
@@ -15,6 +17,8 @@ const smokePath = smoke ? path.resolve(process.env.JAVALAB_SMOKE_DIR || path.joi
 if (smoke) {
   mkdirSync(smokePath, {recursive:true})
   app.setPath('userData',path.join(smokePath,'profile'))
+} else if(app.isPackaged) {
+  app.setPath('userData',path.join(app.getPath('appData'),'JavaLab'))
 }
 const userData=app.getPath('userData')
 mkdirSync(userData,{recursive:true})
@@ -30,7 +34,7 @@ function log(message) {
 }
 
 function trusted(event) {
-  return win && !win.isDestroyed() && event.sender===win.webContents &&
+  return !!origin && win && !win.isDestroyed() && event.sender===win.webContents &&
     event.senderFrame===win.webContents.mainFrame && event.senderFrame.url.startsWith(origin+'/')
 }
 
@@ -131,7 +135,9 @@ async function checkDesktop(){
     }.toString()+')()')
     await delay(500)
     const capture=await win.webContents.capturePage()
-    if(capture.isEmpty()||!summary.title.includes('JavaLab')||!summary.pool.includes('队列长度'))throw new Error('桌面渲染校验失败')
+    const size=capture.getSize()
+    if(capture.isEmpty()||size.width<640||size.height<480||!summary.title.includes('JavaLab')||!summary.pool.includes('队列长度'))
+      throw new Error('桌面渲染校验失败，截图尺寸 '+size.width+' × '+size.height)
     writeFileSync(path.join(smokePath,'desktop.png'),capture.toPNG())
     const verification=await win.webContents.executeJavaScript('('+function(){
       return (async()=>{
@@ -194,7 +200,7 @@ async function checkDesktop(){
           bytecodeResult:answer,javap:disassembled,gcRows:g1.gc.length,jfrRows:jfr}
       })()
     }.toString()+')()')
-    writeFileSync(path.join(smokePath,'smoke.json'),JSON.stringify({...summary,...verification,platform:process.platform,arch:process.arch,electron:process.versions.electron},null,2))
+    writeFileSync(path.join(smokePath,'smoke.json'),JSON.stringify({...summary,...verification,size,platform:process.platform,arch:process.arch,electron:process.versions.electron},null,2))
     log('JAVALAB_DESKTOP_SMOKE_OK')
     await exit(0)
   } catch(e){await fatal(e.stack??e)}
@@ -203,12 +209,14 @@ async function checkDesktop(){
 async function main() {
   Menu.setApplicationMenu(null)
   if (smoke)smokeTimer=setTimeout(()=>void fatal('桌面自动验证超时'),120000)
-  origin=await startServer()
+  const splash=pathToFileURL(path.join(__dirname,'start.html')).href
+  const splashIcon=pathToFileURL(path.join(__dirname,'resources','icon.png')).href
   const prefs=session.defaultSession
   prefs.setPermissionRequestHandler((_web,_permission,cb)=>cb(false))
   prefs.setPermissionCheckHandler(()=>false)
   prefs.webRequest.onBeforeRequest((details,cb)=>{
     const url=details.url
+    if(!origin){cb({cancel:![splash,splashIcon,'about:blank'].includes(url)});return}
     cb({cancel:!(url.startsWith(origin+'/') || url.startsWith(origin.replace('http:','ws:')+'/') ||
         url.startsWith('blob:'+origin+'/') || url.startsWith('data:') || url==='about:blank')})
   })
@@ -224,12 +232,14 @@ async function main() {
         ['docs.oracle.com','openjdk.org','jdk.java.net'].includes(u.hostname))void shell.openExternal(u.toString())
     }catch{}
   })
+  const position=restoreWindow(screen,userData)
   win=new BrowserWindow({
-    title:'JavaLab',width:1536,height:960,minWidth:1060,minHeight:720,show:false,
-    backgroundColor:'#f4f6f8',autoHideMenuBar:true,icon:path.join(__dirname,'resources','icon.png'),
+    title:'JavaLab',...position.geometry,show:false,
+    backgroundColor:'#122133',autoHideMenuBar:true,icon:path.join(__dirname,'resources','icon.png'),
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,nodeIntegration:false,contextIsolation:true,
       webSecurity:true,allowRunningInsecureContent:false,devTools:!app.isPackaged,webviewTag:false}
   })
+  position.apply(win)
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',(event,url)=>{if(![origin+'/',origin+'/index.html'].includes(url))event.preventDefault()})
   win.webContents.on('will-attach-webview',event=>event.preventDefault())
@@ -239,6 +249,9 @@ async function main() {
   })
   if(smoke)win.webContents.on('console-message',details=>{if(details.level==='error')log(details.message)})
   win.once('ready-to-show',()=>{if(!quitting)win.show()})
+  const [base]=await Promise.all([startServer(),win.loadURL(splash)])
+  if(quitting||win.isDestroyed())return
+  origin=base
   await win.loadURL(origin+'/')
 }
 

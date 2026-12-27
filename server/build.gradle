@@ -10,6 +10,7 @@ dependencies {
 
 test {
     dependsOn ':worker:installDist'
+    inputs.files(rootProject.file('worker/build/install/worker/lib')).withPropertyName('workerRuntime')
     systemProperty 'lab.worker', rootProject.file('worker/build/install/worker/lib').absolutePath
 }
 
