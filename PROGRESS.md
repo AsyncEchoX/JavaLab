@@ -10,7 +10,8 @@
 | 离线交付 | 59 个实测专题的 63 份记录，含五种线程池场景。三个经典 GC 算法单列为模拟。可回退、定位、倍速播放、导入回放和导出 HTML 报告 | [回放索引](recordings/index.json) |
 | 桌面与诊断 | Electron、React、Monaco、SVG 和 ECharts，内置编译器和 JDK 源码，支持深浅色、多标签、笔记、收藏、布局与窗口恢复 | [操作说明](README.md#操作与数据) |
 | 跨平台构建 | Linux 构建 UI、压力测试、截图和实测录制。Windows 安装并启动两种发行包，核查工具链、回放、数据库和 JFR | [Windows 首次完整验证](https://github.com/AsyncEchoX/JavaLab/actions/runs/52043900468) |
-| 可靠性 | 修正中文目录 JDK 启动、AQS 补丁行号、GC 文件清理、窗口缩放、关闭时笔记写入等。扩展 66 组线程池参数检查 | [实测与边界](TEST_REPORT.md) |
+| 可靠性 | 修正中文目录 JDK 启动、AQS 补丁行号、GC 文件清理、窗口缩放、关闭时笔记写入等。扩展 66 组线程池参数检查 | [两种原生包的退出与保存验证](https://github.com/AsyncEchoX/JavaLab/actions/runs/52045462451) |
+| 回放与交付核验 | 按原始时间统一计时，缺失 CPU 采样留空。自动遍历全部播放帧，再从独立构建机核查下载包 | [实测与边界](TEST_REPORT.md) |
 
 ## 交付与复查
 
