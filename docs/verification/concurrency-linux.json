@@ -1,0 +1,1032 @@
+{
+  "startedAt": "2026-12-27T01:48:30.922Z",
+  "rounds": 3,
+  "node": "v24.22.3",
+  "os": "linux",
+  "arch": "x64",
+  "statuses": {
+    "busy": 3,
+    "cancelled": 3,
+    "completed": 117,
+    "invalid": 3,
+    "failed": 9
+  },
+  "events": 1682,
+  "samples": 473,
+  "launches": 129,
+  "cleanups": 129,
+  "results": [
+    {
+      "label": "重叠请求",
+      "status": "busy",
+      "events": 0,
+      "durationMs": 0
+    },
+    {
+      "label": "停止运行中的线程池",
+      "status": "cancelled",
+      "events": 18,
+      "durationMs": 796
+    },
+    {
+      "label": "取消后恢复",
+      "status": "completed",
+      "events": 8,
+      "durationMs": 800
+    },
+    {
+      "label": "拒绝额外线程参数",
+      "status": "invalid",
+      "events": 0,
+      "durationMs": 0
+    },
+    {
+      "label": "参数校验 · {\"maximumPoolSize\":5}",
+      "status": "failed",
+      "events": 0,
+      "durationMs": 1123
+    },
+    {
+      "label": "参数校验 · {\"queueType\":\"SynchronousQueue\",\"rejectionPolicy\":\"DiscardOldestPolicy\"}",
+      "status": "failed",
+      "events": 0,
+      "durationMs": 874
+    },
+    {
+      "label": "参数校验 · {\"taskCount\":32,\"taskDuration\":1000}",
+      "status": "failed",
+      "events": 0,
+      "durationMs": 848
+    },
+    {
+      "label": "线程池 · burst",
+      "status": "completed",
+      "events": 58,
+      "durationMs": 2401,
+      "completed": 9,
+      "dropped": 3,
+      "rejected": 3,
+      "failed": 0,
+      "avgWaitMs": 198.6,
+      "throughput": 6.99
+    },
+    {
+      "label": "线程池 · slow",
+      "status": "completed",
+      "events": 40,
+      "durationMs": 3947,
+      "completed": 6,
+      "dropped": 2,
+      "rejected": 2,
+      "failed": 0,
+      "avgWaitMs": 765.72,
+      "throughput": 1.91
+    },
+    {
+      "label": "线程池 · saturation",
+      "status": "completed",
+      "events": 54,
+      "durationMs": 3702,
+      "completed": 10,
+      "dropped": 0,
+      "rejected": 2,
+      "failed": 0,
+      "avgWaitMs": 299.34,
+      "throughput": 4.16
+    },
+    {
+      "label": "线程池 · exception",
+      "status": "completed",
+      "events": 46,
+      "durationMs": 2608,
+      "completed": 8,
+      "dropped": 0,
+      "rejected": 0,
+      "failed": 1,
+      "avgWaitMs": 177.63,
+      "throughput": 5.74
+    },
+    {
+      "label": "线程池 · shutdown",
+      "status": "completed",
+      "events": 44,
+      "durationMs": 2284,
+      "completed": 5,
+      "dropped": 5,
+      "rejected": 5,
+      "failed": 0,
+      "avgWaitMs": 268.58,
+      "throughput": 3.28
+    },
+    {
+      "label": "拒绝策略 · AbortPolicy",
+      "status": "completed",
+      "events": 17,
+      "durationMs": 1775,
+      "completed": 2,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 230.2,
+      "throughput": 2.17
+    },
+    {
+      "label": "拒绝策略 · CallerRunsPolicy",
+      "status": "completed",
+      "events": 19,
+      "durationMs": 1892,
+      "completed": 3,
+      "dropped": 0,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 170.87,
+      "throughput": 3.21
+    },
+    {
+      "label": "拒绝策略 · DiscardPolicy",
+      "status": "completed",
+      "events": 17,
+      "durationMs": 1882,
+      "completed": 2,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 241.71,
+      "throughput": 2.16
+    },
+    {
+      "label": "拒绝策略 · DiscardOldestPolicy",
+      "status": "completed",
+      "events": 18,
+      "durationMs": 1975,
+      "completed": 2,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 278.72,
+      "throughput": 2.06
+    },
+    {
+      "label": "直接移交与核心超时",
+      "status": "completed",
+      "events": 12,
+      "durationMs": 1491,
+      "completed": 1,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 10.59,
+      "throughput": 3.05
+    },
+    {
+      "label": "零核心从队列启动",
+      "status": "completed",
+      "events": 11,
+      "durationMs": 1139,
+      "completed": 1,
+      "dropped": 0,
+      "rejected": 0,
+      "failed": 0,
+      "avgWaitMs": 18.54,
+      "throughput": 19.49
+    },
+    {
+      "label": "thread-create",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 1074
+    },
+    {
+      "label": "thread-state",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 984
+    },
+    {
+      "label": "synchronized",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 932
+    },
+    {
+      "label": "reentrant-lock",
+      "status": "completed",
+      "events": 7,
+      "durationMs": 909
+    },
+    {
+      "label": "fair-lock",
+      "status": "completed",
+      "events": 11,
+      "durationMs": 905
+    },
+    {
+      "label": "cas",
+      "status": "completed",
+      "events": 8,
+      "durationMs": 780
+    },
+    {
+      "label": "aba",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 808
+    },
+    {
+      "label": "atomic-integer",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 768
+    },
+    {
+      "label": "volatile",
+      "status": "completed",
+      "events": 4,
+      "durationMs": 750
+    },
+    {
+      "label": "happens-before",
+      "status": "completed",
+      "events": 3,
+      "durationMs": 1208
+    },
+    {
+      "label": "reordering",
+      "status": "completed",
+      "events": 16,
+      "durationMs": 1777
+    },
+    {
+      "label": "aqs",
+      "status": "completed",
+      "events": 18,
+      "durationMs": 1204
+    },
+    {
+      "label": "condition",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 947
+    },
+    {
+      "label": "lock-support",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 936
+    },
+    {
+      "label": "count-down-latch",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 794
+    },
+    {
+      "label": "cyclic-barrier",
+      "status": "completed",
+      "events": 12,
+      "durationMs": 978
+    },
+    {
+      "label": "semaphore",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 853
+    },
+    {
+      "label": "thread-local",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 838
+    },
+    {
+      "label": "completable-future",
+      "status": "completed",
+      "events": 7,
+      "durationMs": 796
+    },
+    {
+      "label": "deadlock",
+      "status": "completed",
+      "events": 7,
+      "durationMs": 989
+    },
+    {
+      "label": "livelock",
+      "status": "completed",
+      "events": 8,
+      "durationMs": 1014
+    },
+    {
+      "label": "starvation",
+      "status": "completed",
+      "events": 9,
+      "durationMs": 1186
+    },
+    {
+      "label": "producer-consumer",
+      "status": "completed",
+      "events": 9,
+      "durationMs": 910
+    },
+    {
+      "label": "virtual-thread",
+      "status": "completed",
+      "events": 11,
+      "durationMs": 1055
+    },
+    {
+      "label": "oom",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 1094
+    },
+    {
+      "label": "stack-overflow",
+      "status": "completed",
+      "events": 3,
+      "durationMs": 1013
+    },
+    {
+      "label": "破坏性实验后恢复",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 896
+    },
+    {
+      "label": "重叠请求",
+      "status": "busy",
+      "events": 0,
+      "durationMs": 0
+    },
+    {
+      "label": "停止运行中的线程池",
+      "status": "cancelled",
+      "events": 18,
+      "durationMs": 699
+    },
+    {
+      "label": "取消后恢复",
+      "status": "completed",
+      "events": 8,
+      "durationMs": 1028
+    },
+    {
+      "label": "拒绝额外线程参数",
+      "status": "invalid",
+      "events": 0,
+      "durationMs": 0
+    },
+    {
+      "label": "参数校验 · {\"maximumPoolSize\":5}",
+      "status": "failed",
+      "events": 0,
+      "durationMs": 833
+    },
+    {
+      "label": "参数校验 · {\"queueType\":\"SynchronousQueue\",\"rejectionPolicy\":\"DiscardOldestPolicy\"}",
+      "status": "failed",
+      "events": 0,
+      "durationMs": 1061
+    },
+    {
+      "label": "参数校验 · {\"taskCount\":32,\"taskDuration\":1000}",
+      "status": "failed",
+      "events": 0,
+      "durationMs": 816
+    },
+    {
+      "label": "线程池 · burst",
+      "status": "completed",
+      "events": 58,
+      "durationMs": 2494,
+      "completed": 9,
+      "dropped": 3,
+      "rejected": 3,
+      "failed": 0,
+      "avgWaitMs": 211.92,
+      "throughput": 6.95
+    },
+    {
+      "label": "线程池 · slow",
+      "status": "completed",
+      "events": 40,
+      "durationMs": 4278,
+      "completed": 6,
+      "dropped": 2,
+      "rejected": 2,
+      "failed": 0,
+      "avgWaitMs": 777.76,
+      "throughput": 1.91
+    },
+    {
+      "label": "线程池 · saturation",
+      "status": "completed",
+      "events": 54,
+      "durationMs": 4266,
+      "completed": 10,
+      "dropped": 0,
+      "rejected": 2,
+      "failed": 0,
+      "avgWaitMs": 307.26,
+      "throughput": 4.14
+    },
+    {
+      "label": "线程池 · exception",
+      "status": "completed",
+      "events": 46,
+      "durationMs": 2906,
+      "completed": 8,
+      "dropped": 0,
+      "rejected": 0,
+      "failed": 1,
+      "avgWaitMs": 179.27,
+      "throughput": 5.65
+    },
+    {
+      "label": "线程池 · shutdown",
+      "status": "completed",
+      "events": 44,
+      "durationMs": 2832,
+      "completed": 5,
+      "dropped": 5,
+      "rejected": 5,
+      "failed": 0,
+      "avgWaitMs": 271.43,
+      "throughput": 3.25
+    },
+    {
+      "label": "拒绝策略 · AbortPolicy",
+      "status": "completed",
+      "events": 17,
+      "durationMs": 1923,
+      "completed": 2,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 249.73,
+      "throughput": 2.11
+    },
+    {
+      "label": "拒绝策略 · CallerRunsPolicy",
+      "status": "completed",
+      "events": 19,
+      "durationMs": 2636,
+      "completed": 3,
+      "dropped": 0,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 167.72,
+      "throughput": 3.1
+    },
+    {
+      "label": "拒绝策略 · DiscardPolicy",
+      "status": "completed",
+      "events": 17,
+      "durationMs": 1879,
+      "completed": 2,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 233.09,
+      "throughput": 2.15
+    },
+    {
+      "label": "拒绝策略 · DiscardOldestPolicy",
+      "status": "completed",
+      "events": 18,
+      "durationMs": 2144,
+      "completed": 2,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 256.6,
+      "throughput": 2.11
+    },
+    {
+      "label": "直接移交与核心超时",
+      "status": "completed",
+      "events": 12,
+      "durationMs": 2034,
+      "completed": 1,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 8.18,
+      "throughput": 3.02
+    },
+    {
+      "label": "零核心从队列启动",
+      "status": "completed",
+      "events": 11,
+      "durationMs": 1186,
+      "completed": 1,
+      "dropped": 0,
+      "rejected": 0,
+      "failed": 0,
+      "avgWaitMs": 22.79,
+      "throughput": 18.93
+    },
+    {
+      "label": "thread-create",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 788
+    },
+    {
+      "label": "thread-state",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 888
+    },
+    {
+      "label": "synchronized",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 837
+    },
+    {
+      "label": "reentrant-lock",
+      "status": "completed",
+      "events": 7,
+      "durationMs": 1139
+    },
+    {
+      "label": "fair-lock",
+      "status": "completed",
+      "events": 11,
+      "durationMs": 1078
+    },
+    {
+      "label": "cas",
+      "status": "completed",
+      "events": 8,
+      "durationMs": 1775
+    },
+    {
+      "label": "aba",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 1409
+    },
+    {
+      "label": "atomic-integer",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 1018
+    },
+    {
+      "label": "volatile",
+      "status": "completed",
+      "events": 4,
+      "durationMs": 774
+    },
+    {
+      "label": "happens-before",
+      "status": "completed",
+      "events": 3,
+      "durationMs": 1414
+    },
+    {
+      "label": "reordering",
+      "status": "completed",
+      "events": 16,
+      "durationMs": 2003
+    },
+    {
+      "label": "aqs",
+      "status": "completed",
+      "events": 18,
+      "durationMs": 1252
+    },
+    {
+      "label": "condition",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 1195
+    },
+    {
+      "label": "lock-support",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 1168
+    },
+    {
+      "label": "count-down-latch",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 849
+    },
+    {
+      "label": "cyclic-barrier",
+      "status": "completed",
+      "events": 12,
+      "durationMs": 1040
+    },
+    {
+      "label": "semaphore",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 942
+    },
+    {
+      "label": "thread-local",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 1340
+    },
+    {
+      "label": "completable-future",
+      "status": "completed",
+      "events": 7,
+      "durationMs": 1029
+    },
+    {
+      "label": "deadlock",
+      "status": "completed",
+      "events": 7,
+      "durationMs": 1203
+    },
+    {
+      "label": "livelock",
+      "status": "completed",
+      "events": 8,
+      "durationMs": 1258
+    },
+    {
+      "label": "starvation",
+      "status": "completed",
+      "events": 9,
+      "durationMs": 1337
+    },
+    {
+      "label": "producer-consumer",
+      "status": "completed",
+      "events": 9,
+      "durationMs": 856
+    },
+    {
+      "label": "virtual-thread",
+      "status": "completed",
+      "events": 11,
+      "durationMs": 977
+    },
+    {
+      "label": "oom",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 952
+    },
+    {
+      "label": "stack-overflow",
+      "status": "completed",
+      "events": 3,
+      "durationMs": 907
+    },
+    {
+      "label": "破坏性实验后恢复",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 809
+    },
+    {
+      "label": "重叠请求",
+      "status": "busy",
+      "events": 0,
+      "durationMs": 0
+    },
+    {
+      "label": "停止运行中的线程池",
+      "status": "cancelled",
+      "events": 18,
+      "durationMs": 488
+    },
+    {
+      "label": "取消后恢复",
+      "status": "completed",
+      "events": 8,
+      "durationMs": 890
+    },
+    {
+      "label": "拒绝额外线程参数",
+      "status": "invalid",
+      "events": 0,
+      "durationMs": 0
+    },
+    {
+      "label": "参数校验 · {\"maximumPoolSize\":5}",
+      "status": "failed",
+      "events": 0,
+      "durationMs": 743
+    },
+    {
+      "label": "参数校验 · {\"queueType\":\"SynchronousQueue\",\"rejectionPolicy\":\"DiscardOldestPolicy\"}",
+      "status": "failed",
+      "events": 0,
+      "durationMs": 799
+    },
+    {
+      "label": "参数校验 · {\"taskCount\":32,\"taskDuration\":1000}",
+      "status": "failed",
+      "events": 0,
+      "durationMs": 788
+    },
+    {
+      "label": "线程池 · burst",
+      "status": "completed",
+      "events": 58,
+      "durationMs": 2418,
+      "completed": 9,
+      "dropped": 3,
+      "rejected": 3,
+      "failed": 0,
+      "avgWaitMs": 192.18,
+      "throughput": 6.88
+    },
+    {
+      "label": "线程池 · slow",
+      "status": "completed",
+      "events": 40,
+      "durationMs": 3985,
+      "completed": 6,
+      "dropped": 2,
+      "rejected": 2,
+      "failed": 0,
+      "avgWaitMs": 761.55,
+      "throughput": 1.91
+    },
+    {
+      "label": "线程池 · saturation",
+      "status": "completed",
+      "events": 54,
+      "durationMs": 3720,
+      "completed": 10,
+      "dropped": 0,
+      "rejected": 2,
+      "failed": 0,
+      "avgWaitMs": 304.97,
+      "throughput": 4.16
+    },
+    {
+      "label": "线程池 · exception",
+      "status": "completed",
+      "events": 46,
+      "durationMs": 2378,
+      "completed": 8,
+      "dropped": 0,
+      "rejected": 0,
+      "failed": 1,
+      "avgWaitMs": 184.32,
+      "throughput": 5.77
+    },
+    {
+      "label": "线程池 · shutdown",
+      "status": "completed",
+      "events": 44,
+      "durationMs": 2743,
+      "completed": 5,
+      "dropped": 5,
+      "rejected": 5,
+      "failed": 0,
+      "avgWaitMs": 296.68,
+      "throughput": 3.08
+    },
+    {
+      "label": "拒绝策略 · AbortPolicy",
+      "status": "completed",
+      "events": 17,
+      "durationMs": 2085,
+      "completed": 2,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 245.48,
+      "throughput": 2.15
+    },
+    {
+      "label": "拒绝策略 · CallerRunsPolicy",
+      "status": "completed",
+      "events": 19,
+      "durationMs": 2475,
+      "completed": 3,
+      "dropped": 0,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 200.48,
+      "throughput": 3.03
+    },
+    {
+      "label": "拒绝策略 · DiscardPolicy",
+      "status": "completed",
+      "events": 17,
+      "durationMs": 1905,
+      "completed": 2,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 247.92,
+      "throughput": 2.14
+    },
+    {
+      "label": "拒绝策略 · DiscardOldestPolicy",
+      "status": "completed",
+      "events": 18,
+      "durationMs": 2242,
+      "completed": 2,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 231.19,
+      "throughput": 2.13
+    },
+    {
+      "label": "直接移交与核心超时",
+      "status": "completed",
+      "events": 12,
+      "durationMs": 1776,
+      "completed": 1,
+      "dropped": 1,
+      "rejected": 1,
+      "failed": 0,
+      "avgWaitMs": 10.22,
+      "throughput": 3.06
+    },
+    {
+      "label": "零核心从队列启动",
+      "status": "completed",
+      "events": 11,
+      "durationMs": 1267,
+      "completed": 1,
+      "dropped": 0,
+      "rejected": 0,
+      "failed": 0,
+      "avgWaitMs": 29.39,
+      "throughput": 17.36
+    },
+    {
+      "label": "thread-create",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 1412
+    },
+    {
+      "label": "thread-state",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 1032
+    },
+    {
+      "label": "synchronized",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 753
+    },
+    {
+      "label": "reentrant-lock",
+      "status": "completed",
+      "events": 7,
+      "durationMs": 1118
+    },
+    {
+      "label": "fair-lock",
+      "status": "completed",
+      "events": 10,
+      "durationMs": 1014
+    },
+    {
+      "label": "cas",
+      "status": "completed",
+      "events": 8,
+      "durationMs": 894
+    },
+    {
+      "label": "aba",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 968
+    },
+    {
+      "label": "atomic-integer",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 823
+    },
+    {
+      "label": "volatile",
+      "status": "completed",
+      "events": 4,
+      "durationMs": 722
+    },
+    {
+      "label": "happens-before",
+      "status": "completed",
+      "events": 3,
+      "durationMs": 792
+    },
+    {
+      "label": "reordering",
+      "status": "completed",
+      "events": 16,
+      "durationMs": 1031
+    },
+    {
+      "label": "aqs",
+      "status": "completed",
+      "events": 18,
+      "durationMs": 939
+    },
+    {
+      "label": "condition",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 799
+    },
+    {
+      "label": "lock-support",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 920
+    },
+    {
+      "label": "count-down-latch",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 734
+    },
+    {
+      "label": "cyclic-barrier",
+      "status": "completed",
+      "events": 12,
+      "durationMs": 729
+    },
+    {
+      "label": "semaphore",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 820
+    },
+    {
+      "label": "thread-local",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 829
+    },
+    {
+      "label": "completable-future",
+      "status": "completed",
+      "events": 7,
+      "durationMs": 891
+    },
+    {
+      "label": "deadlock",
+      "status": "completed",
+      "events": 7,
+      "durationMs": 834
+    },
+    {
+      "label": "livelock",
+      "status": "completed",
+      "events": 8,
+      "durationMs": 896
+    },
+    {
+      "label": "starvation",
+      "status": "completed",
+      "events": 9,
+      "durationMs": 1000
+    },
+    {
+      "label": "producer-consumer",
+      "status": "completed",
+      "events": 9,
+      "durationMs": 919
+    },
+    {
+      "label": "virtual-thread",
+      "status": "completed",
+      "events": 11,
+      "durationMs": 1141
+    },
+    {
+      "label": "oom",
+      "status": "completed",
+      "events": 5,
+      "durationMs": 1291
+    },
+    {
+      "label": "stack-overflow",
+      "status": "completed",
+      "events": 3,
+      "durationMs": 1040
+    },
+    {
+      "label": "破坏性实验后恢复",
+      "status": "completed",
+      "events": 6,
+      "durationMs": 1039
+    }
+  ],
+  "java": "21.0.13.1+2-LTS",
+  "vendor": "Eclipse Adoptium",
+  "passed": true,
+  "durationMs": 181368
+}
