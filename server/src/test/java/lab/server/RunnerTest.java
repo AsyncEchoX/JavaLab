@@ -104,4 +104,23 @@ class RunnerTest {
         assertThrows(ResponseStatusException.class, () -> reader.source("../../etc/passwd"));
         assertThrows(ResponseStatusException.class, () -> reader.source("java/util/nonexistent.java"));
     }
+
+    @Test void shutdownWaitsForCleanupAndClosesAdmission() throws Exception {
+        var manager = runner(ExperimentPlan.MAX_MS);
+        var firstEvent = new CountDownLatch(1);
+        var status = new AtomicReference<String>();
+        try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
+            var job = jobs.submit(() -> manager.run(new ExperimentRunner.Ticket(),
+                ExperimentPlan.parse("pool", Map.of("preset", "slow")), (type, data) -> {
+                    if (type.equals("event")) firstEvent.countDown();
+                    if (type.equals("end")) status.set(JSON.valueToTree(data).path("status").asText());
+                }));
+            assertTrue(firstEvent.await(10, TimeUnit.SECONDS));
+            manager.close();
+            assertEmpty(); // Check before joining the socket runner.
+            assertEquals("busy",run(manager,"cas",Map.of()).end().path("status").asText());
+            job.get(5, TimeUnit.SECONDS);
+            assertEquals("cancelled",status.get());
+        } finally { manager.close(); }
+    }
 }

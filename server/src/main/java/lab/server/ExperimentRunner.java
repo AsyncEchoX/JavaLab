@@ -21,6 +21,7 @@ import java.util.stream.Stream;
  */
 @Component
 final class ExperimentRunner {
+    private static final Ticket CLOSED = new Ticket();
     private final AtomicReference<Ticket> current = new AtomicReference<>();
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(
         Thread.ofPlatform().name("JavaLab-deadline").daemon().factory());
@@ -45,6 +46,7 @@ final class ExperimentRunner {
     static final class Ticket {
         private final String id = UUID.randomUUID().toString();
         private final AtomicReference<String> reason = new AtomicReference<>();
+        private final CountDownLatch cleaned = new CountDownLatch(1);
         private volatile Process child;
         private volatile Process tool;
         void cancel() { stop("cancelled"); }
@@ -57,9 +59,20 @@ final class ExperimentRunner {
     }
 
     @PreDestroy void close() {
-        var ticket = current.get();
-        if (ticket != null) ticket.cancel();
-        clock.shutdownNow();
+        // Atomically block any new reservation. The socket runner is a virtual
+        // thread, so VM exit must wait for its cleanup, not just Process.exit.
+        var ticket = current.getAndSet(CLOSED);
+        try {
+            if (ticket != null && ticket != CLOSED) {
+                ticket.cancel();
+                if (!ticket.cleaned.await(3, TimeUnit.SECONDS))
+                    System.err.println("JavaLab 关闭时等待实验文件清理超时");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            clock.shutdownNow();
+        }
     }
 
     private static void terminate(Process process) {
@@ -73,8 +86,16 @@ final class ExperimentRunner {
 
     private static void cleanup(Path dir) throws IOException {
         if (dir == null) return;
-        try (Stream<Path> stream = Files.walk(dir)) {
-            for (Path entry : stream.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(entry);
+        for (int attempt = 0; ; attempt++) {
+            try (Stream<Path> stream = Files.walk(dir)) {
+                for (Path entry : stream.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(entry);
+                return;
+            } catch (FileSystemException busy) {
+                // Windows may retain a GC log handle briefly after process exit.
+                if (attempt >= 4) throw busy;
+                try { Thread.sleep(30L << attempt); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); throw busy; }
+            }
         }
     }
 
@@ -126,7 +147,8 @@ final class ExperimentRunner {
 
     void run(Ticket ticket, ExperimentPlan plan, BiConsumer<String, Object> send) {
         if (!current.compareAndSet(null, ticket)) {
-            send.accept("end", Map.of("status", "busy", "error", "一次仅运行一个真实实验，请先停止当前实验"));
+            send.accept("end", Map.of("status", "busy", "error", current.get()==CLOSED?
+                "实验服务正在关闭":"一次仅运行一个真实实验，请先停止当前实验"));
             return;
         }
         Path dir = null;
@@ -237,6 +259,7 @@ final class ExperimentRunner {
                 error = "临时文件清理失败，请关闭占用文件的程序";
             } finally {
                 current.compareAndSet(ticket, null);
+                ticket.cleaned.countDown();
             }
         }
         var end = new LinkedHashMap<String, Object>();
