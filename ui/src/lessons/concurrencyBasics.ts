@@ -39,7 +39,7 @@ class Demo { // 线程对象和它运行的任务是两个概念
   {
     id: 'synchronized', group: 'concurrency', title: 'synchronized 监视器',
     summary: '外层和内层同步块使用同一把锁。离开内层之后，另一个线程何时才能进入？通过 BLOCKED 状态和计数变化验证。',
-    reference: { path: 'https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.1', symbol: 'JLS 21 `17.1 · Synchronization' },
+    reference: { path: 'https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.1', symbol: 'JLS 21 §17.1 · Synchronization' },
     source: `import java.util.concurrent.TimeUnit; // 只用于限制状态采样时间
 class Demo { // 两个线程共享一把监视器锁
     public static void main(String[] args) throws Exception { // 主线程先进入外层同步块

@@ -6,7 +6,7 @@ export const coreLessons: Lesson[] = [
     id: 'pool', group: 'pool', title: 'ThreadPoolExecutor 线程池',
     summary: '跟随一个任务穿过提交、排队、执行与回收。先找出首个被拒绝的编号，再换用 CallerRunsPolicy，比较后续提交时刻和实际丢弃数。',
     reference: { path: 'java/util/concurrent/ThreadPoolExecutor.java', symbol: 'execute · addWorker · getTask · runWorker', line: 1339 },
-    resource: '真实模式最多 4 名工作线程，CallerRunsPolicy 还会占用提交线程。执行预算会预留启动和清理时间。源码给出默认突发流量示例，当前参数见变量。',
+    resource: '真实模式最多 4 名工作线程，CallerRunsPolicy 还会占用提交线程。执行预算会预留启动和清理时间。源码示例使用所选参数，事件中的变量保留本次运行配置。',
     source: `import java.util.concurrent.*; // 导入标准线程池、阻塞队列、拒绝异常和时间单位
 class Demo { // 以突发流量为例，参数可在实验面板修改
     public static void main(String[] args) throws Exception { // 主线程负责提交并观察关闭
@@ -191,7 +191,7 @@ class Demo { // 分别创建独占与共享实例，每个实例只走一种路�
         Thread waiter = new Thread(() -> { // 接下来观察条件队列
             m.acquire(1); // 按同步器规则重新竞争
             try { preparing.countDown(); // 通知主线程，等待者已取得锁
-                while (!m.ready) m.changed.awaitUninterruptibly(); // 条件不成立，释放锁并等待
+                try { while (!m.ready) m.changed.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; } // 条件不成立，释放锁并等待
                 System.out.println("条件成立并重新持锁"); // signal 后仍需重新取得锁
             } finally { m.release(1); } // 完整归还锁
         }); // 等待者定义结束

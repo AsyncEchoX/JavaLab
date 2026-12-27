@@ -79,7 +79,7 @@ class Demo { // 固定一种会丢失更新的交错顺序
   {
     id: 'volatile', group: 'concurrency', title: 'volatile 可见性',
     summary: '先写普通字段 payload，再把 volatile 标志置为 true。读者只在看到标志之后读取数据，检查一次发布协议怎样建立可见性。',
-    reference: { path: 'https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.5', symbol: 'JLS 21 `17.4.5 · volatile 读写规则' },
+    reference: { path: 'https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.5', symbol: 'JLS 21 §17.4.5 · volatile 读写规则' },
     source: `import java.util.concurrent.*; import java.util.concurrent.locks.LockSupport; // 用小间隔等待降低轮询消耗
 class Demo { // 单次发布，只有一个写入者
     static int payload; // 普通字段，默认值为 0
@@ -115,7 +115,7 @@ class Demo { // 单次发布，只有一个写入者
   {
     id: 'happens-before', group: 'concurrency', title: 'happens-before 先行发生',
     summary: '用普通数组往返传递一个数。沿 start 与 join 两条同步边，追踪 21 怎样交给子线程，又怎样把 42 交还主线程。',
-    reference: { path: 'https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.5', symbol: 'JLS 21 `17.4.5 · Happens-before Order' },
+    reference: { path: 'https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.5', symbol: 'JLS 21 §17.4.5 · Happens-before Order' },
     source: `class Demo { // 用普通数组验证线程生命周期带来的可见性
     public static void main(String[] args) throws Exception { // 控制线程
         int[] box = new int[1]; // 先分配一个共享位置
@@ -146,7 +146,7 @@ class Demo { // 单次发布，只有一个写入者
   {
     id: 'reordering', group: 'concurrency', title: '指令重排序与内存模型',
     summary: '运行双线程存储缓冲实验。两方各先写一个字段，再读另一个字段。比较普通字段和 volatile 字段下四种结果的实际频次。',
-    reference: { path: 'https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4', symbol: 'JLS 21 `17.4 · Memory Model' },
+    reference: { path: 'https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4', symbol: 'JLS 21 §17.4 · Memory Model' },
     resource: '普通与 volatile 各 3,072 轮，交替使用两名工作线程。每 512 轮汇报累计结果。机器、JIT 和调度都会影响出现频率。',
     source: `import java.util.concurrent.*; import java.util.Arrays; // 屏障控制各轮边界，数组保存结果分布
 class Demo { // 每轮开始前两个字段都为 0
