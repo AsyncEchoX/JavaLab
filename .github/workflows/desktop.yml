@@ -32,6 +32,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
+      - run: npm test
       - name: Test Java workers and SQLite on the runner
         shell: bash
         run: ./gradlew --no-daemon test installDist
