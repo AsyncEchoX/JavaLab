@@ -1,16 +1,21 @@
 /**
  * End-to-end safety regression. Use only the normal, bounded WebSocket runner.
  * Node 24 + JDK 21, after ./gradlew installDist:
- *   node scripts/stress.mjs [--rounds=N]
+ *   node scripts/stress.mjs [--rounds=N] [--matrix]
  */
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import { execute, root, startBackend } from './backend.mjs'
 
-const args = process.argv.slice(2)
-const rounds = Number(args[0]?.match(/^--rounds=([1-9][0-9]*)$/)?.[1] ?? (args.length ? NaN : 1))
-if (args.length > 1 || !Number.isSafeInteger(rounds)) throw new Error('用法：node scripts/stress.mjs [--rounds=正整数]')
+const { values: args } = parseArgs({ options: {
+  rounds: { type: 'string', default: '1' }, matrix: { type: 'boolean', default: false },
+} })
+const rounds = Number(args.rounds)
+if (!/^[1-9][0-9]*$/.test(args.rounds) || !Number.isSafeInteger(rounds)) {
+  throw new Error('用法：node scripts/stress.mjs [--rounds=正整数] [--matrix]')
+}
 const catalog = JSON.parse(await readFile(resolve(root, 'catalog.json'), 'utf8'))
 const presets = ['burst', 'slow', 'saturation', 'exception', 'shutdown']
 const policies = ['AbortPolicy', 'CallerRunsPolicy', 'DiscardPolicy', 'DiscardOldestPolicy']
@@ -23,7 +28,7 @@ const scratch = join(data, 'runs')
 const started = performance.now()
 const summary = {
   startedAt: new Date().toISOString(), rounds, node: process.version, os: process.platform, arch: process.arch,
-  statuses: {}, events: 0, samples: 0, launches: 0, cleanups: 0, results: [],
+  statuses: {}, events: 0, samples: 0, launches: 0, cleanups: 0, matrixCases: 0, results: [],
 }
 const ids = new Set()
 const server = await startBackend({ data })
@@ -261,14 +266,14 @@ async function round() {
   await completed('cas', {}, '取消后恢复')
   const invalid = await execute(server, 'cas', { threads: 16 })
   await account(invalid, 'cas', 'invalid', '拒绝额外线程参数')
-  for (const options of [
-    { maximumPoolSize: 5 },
-    { queueType: 'SynchronousQueue', rejectionPolicy: 'DiscardOldestPolicy' },
-    { taskCount: 32, taskDuration: 1000 },
+  for (const [options, reason] of [
+    [{ maximumPoolSize: 5 }, 'maximumPoolSize'],
+    [{ queueType: 'SynchronousQueue', rejectionPolicy: 'DiscardOldestPolicy' }, 'DiscardOldestPolicy'],
+    [{ taskCount: 32, taskDuration: 1000 }, '9500'],
   ]) {
     const rejected = await execute(server, 'pool', options)
     await account(rejected, 'pool', 'failed', '参数校验 · ' + JSON.stringify(options))
-    assert.ok(rejected.error && rejected.events.length === 0)
+    assert.ok(rejected.error?.includes(reason) && rejected.events.length === 0)
   }
   for (const preset of presets) {
     const run = await completed('pool', { preset }, '线程池 · ' + preset)
@@ -310,6 +315,39 @@ async function round() {
   await completed('thread-state', {}, '破坏性实验后恢复')
 }
 
+// An optional sweep with short tasks. Outcomes depend on scheduling. Assert invariants, not timings.
+async function sweep() {
+  for (const queueType of ['ArrayBlockingQueue', 'LinkedBlockingQueue', 'SynchronousQueue']) {
+    for (const rejectionPolicy of policies) {
+      if (queueType === 'SynchronousQueue' && rejectionPolicy === 'DiscardOldestPolicy') continue
+      for (const corePoolSize of [0, 1, 4]) {
+        for (const allowCoreThreadTimeOut of [false, true]) {
+          const label = ['组合', queueType, rejectionPolicy, corePoolSize, allowCoreThreadTimeOut].join(' · ')
+          const run = await completed('pool', {
+            queueType, rejectionPolicy, corePoolSize, maximumPoolSize: 4, allowCoreThreadTimeOut,
+            queueCapacity: 2, keepAliveTime: allowCoreThreadTimeOut ? 50 : 0,
+            taskCount: 16, submitInterval: 0, taskDuration: 25,
+          }, label)
+          const { vars, view } = run.events.at(-1)
+          assert.equal(vars.core, corePoolSize)
+          assert.equal(vars.max, 4)
+          assert.equal(vars.queueType, queueType)
+          assert.equal(vars.queueCapacity, queueType === 'SynchronousQueue' ? 0 : 2)
+          assert.equal(vars.rejectionPolicy, rejectionPolicy)
+          assert.equal(vars.allowCoreThreadTimeOut, allowCoreThreadTimeOut)
+          assert.equal(vars.failed, 0)
+          if (rejectionPolicy === 'CallerRunsPolicy') assert.deepEqual(view.dropped, [])
+          else if (rejectionPolicy === 'DiscardOldestPolicy') assert.ok(vars.dropped <= vars.rejected)
+          else assert.deepEqual(view.dropped, view.rejected)
+          summary.matrixCases++
+        }
+      }
+    }
+    console.log(queueType + ' 组合检查完成，累计 ' + summary.matrixCases + ' 组')
+  }
+  assert.equal(summary.matrixCases, 66)
+}
+
 try {
   for (let n = 1; n <= rounds; n++) {
     console.log('并发安全回归 ' + n + '/' + rounds + ' · 逐个启动受限子 JVM')
@@ -317,6 +355,11 @@ try {
     assert.equal(summary.launches, summary.cleanups)
     console.log('第 ' + n + ' 轮完成，累计清理 ' + summary.cleanups + ' 次，核验 ' + summary.events + ' 条事件')
   }
+  if (args.matrix) await sweep()
+  assert.equal(summary.launches, summary.cleanups)
+  assert.deepEqual(summary.statuses, {
+    completed: 39 * rounds + summary.matrixCases, invalid: rounds, busy: rounds, cancelled: rounds, failed: 3 * rounds,
+  })
   summary.passed = true
 } catch (error) {
   summary.passed = false
