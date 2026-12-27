@@ -1,0 +1,41 @@
+{
+  "name": "javalab-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "JavaLab · Java 底层原理实验室",
+  "author": "JavaLab",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "test": "vitest run",
+    "record": "node scripts/record.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "desktop": "electron .",
+    "prepare:win": "node scripts/prepare-win.mjs",
+    "package:win": "electron-builder --win nsis zip --x64 --publish never",
+    "deliver": "node scripts/deliver.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "echarts": "6.1.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "lucide-react": "1.96.0",
+    "monaco-editor": "0.58.0",
+    "playwright": "^1.55.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "fflate": "^0.8.2"
+  }
+}

@@ -1,0 +1,14 @@
+apply plugin: 'application'
+application { mainClass = 'lab.server.JavaLab' }
+
+dependencies {
+    implementation platform('org.springframework.boot:spring-boot-dependencies:3.5.16')
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
+    implementation 'org.xerial:sqlite-jdbc:3.55.0.0'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+test {
+    dependsOn ':worker:installDist'
+    systemProperty 'lab.worker', rootProject.file('worker/build/install/worker/lib').absolutePath
+}

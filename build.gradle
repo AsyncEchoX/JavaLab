@@ -1,0 +1,26 @@
+subprojects {
+    apply plugin: 'java'
+    group = 'lab'
+    version = '1.0.0'
+    repositories { mavenCentral() }
+    java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-parameters']
+    }
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+        maxHeapSize = '256m'
+        jvmArgs '-Dfile.encoding=UTF-8', '-XX:ActiveProcessorCount=4'
+        testLogging { events 'failed', 'skipped'; exceptionFormat 'full' }
+    }
+    dependencies {
+        testImplementation platform('org.junit:junit-bom:5.12.2')
+        testImplementation 'org.junit.jupiter:junit-jupiter'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+    tasks.withType(AbstractArchiveTask).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+}
