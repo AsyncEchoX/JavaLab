@@ -1,0 +1,50 @@
+appId: org.javalab.desktop
+productName: JavaLab
+copyright: Copyright © 2026 JavaLab
+asar: true
+npmRebuild: false
+directories:
+  output: release
+files:
+  - desktop/*.cjs
+  - desktop/resources/icon.png
+  - package.json
+extraResources:
+  - from: dist
+    to: dist
+  - from: recordings
+    to: recordings
+    filter:
+      - "*.json"
+  - from: server/build/install/server/lib
+    to: server/lib
+  - from: worker/build/install/worker/lib
+    to: worker/lib
+  - from: runtime
+    to: runtime
+  - from: THIRD_PARTY.md
+    to: THIRD_PARTY.md
+win:
+  icon: desktop/resources/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+  executableName: JavaLab
+  artifactName: JavaLab-Portable-x64.${ext}
+
+nsis:
+  artifactName: JavaLab-Setup-x64.exe
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  runAfterFinish: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  displayLanguageSelector: false
+  installerLanguages: [zh_CN, en_US]
+  language: "2052"
+  deleteAppDataOnUninstall: false
+publish: null

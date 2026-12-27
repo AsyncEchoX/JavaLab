@@ -1,0 +1,201 @@
+'use strict'
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session } = require('electron')
+const { spawn } = require('node:child_process')
+const { randomBytes } = require('node:crypto')
+const { existsSync, mkdirSync, writeFileSync, appendFileSync } = require('node:fs')
+const path = require('node:path')
+const { createInterface } = require('node:readline')
+const { once } = require('node:events')
+const { setTimeout: delay } = require('node:timers/promises')
+
+const smoke = process.argv.includes('--smoke-test')
+const root = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '..')
+const smokePath = smoke ? path.resolve(process.env.JAVALAB_SMOKE_DIR || path.join(app.getPath('temp'),'JavaLab-verify')) : null
+if (smoke) {
+  mkdirSync(smokePath, {recursive:true})
+  app.setPath('userData',path.join(smokePath,'profile'))
+}
+const userData=app.getPath('userData')
+mkdirSync(userData,{recursive:true})
+const token=randomBytes(32).toString('hex')
+let child, win, origin, quitting=false, smokeStarted=false, smokeTimer, shutdown
+const logFile=path.join(smokePath || userData,'startup.log')
+function log(message) {
+  const text=String(message).replaceAll(token,'[session]').slice(0,2400)
+  try { appendFileSync(logFile, new Date().toISOString()+' '+text+'\n') } catch {}
+  if(smoke)console.log(text)
+}
+
+function trusted(event) {
+  return win && !win.isDestroyed() && event.sender===win.webContents &&
+    event.senderFrame===win.webContents.mainFrame && event.senderFrame.url.startsWith(origin+'/')
+}
+
+function cleanEnv() {
+  const env={...process.env, JAVALAB_SESSION:token}
+  for(const key of Object.keys(env)) {
+    if (['JAVA_TOOL_OPTIONS','_JAVA_OPTIONS','JDK_JAVA_OPTIONS','CLASSPATH','SPRING_APPLICATION_JSON','SPRING_CONFIG_LOCATION'].includes(key.toUpperCase()))
+      delete env[key]
+  }
+  return env
+}
+
+function startServer() {
+  const osJava=process.platform==='win32'?'java.exe':'java'
+  const java=app.isPackaged?path.join(root,'runtime','bin',osJava):process.env.JAVA_HOME?path.join(process.env.JAVA_HOME,'bin',osJava):osJava
+  const lib=name=>app.isPackaged?path.join(root,name,'lib'):path.join(root,name,'build','install',name,'lib')
+  for(const file of [lib('worker'),lib('server'),path.join(root,'dist','index.html'),path.join(root,'recordings','index.json')]){
+    if(!existsSync(file))throw new Error('未找到应用资源 '+file)
+  }
+  const args=[
+    '-Xms24m','-Xmx160m','-XX:ActiveProcessorCount=4','-Djava.awt.headless=true',
+    '-Dfile.encoding=UTF-8','-Dstdout.encoding=UTF-8','-Dstderr.encoding=UTF-8',
+    '-Dlab.data='+userData,'-Dlab.ui='+path.join(root,'dist'),'-Dlab.worker='+lib('worker'),
+    '-Dlab.recordings='+path.join(root,'recordings'),'-Dlab.parent=true',
+    '-cp',path.join(lib('server'),'*'),'lab.server.JavaLab'
+  ]
+  return new Promise((ok,fail)=>{
+    child=spawn(java,args,{cwd:userData,env:cleanEnv(),windowsHide:true,stdio:['pipe','pipe','pipe']})
+    const timer=setTimeout(()=>fail(new Error('本机服务启动超时')),45000)
+    child.once('error',e=>{clearTimeout(timer);fail(e)})
+    child.on('exit',code=>{
+      clearTimeout(timer)
+      if(!quitting){
+        if(origin)void fatal('JavaLab 服务意外停止，退出码 '+code)
+        else fail(new Error('本机服务未能启动，退出码 '+code))
+      }
+    })
+    createInterface({input:child.stderr}).on('line',log)
+    createInterface({input:child.stdout}).on('line',line=>{
+      const port=line.match(/^JAVALAB_READY (\d+)$/)
+      if(port){ clearTimeout(timer);ok('http://127.0.0.1:'+port[1]) }
+      else log(line)
+    })
+  })
+}
+
+async function exit(code) {
+  if(shutdown)return shutdown
+  quitting=true
+  clearTimeout(smokeTimer)
+  shutdown=(async()=>{
+    if(child && child.pid && child.exitCode===null && !child.signalCode) {
+      const ended=once(child,'exit').catch(()=>{})
+      child.stdin.end()
+      const force=setTimeout(()=>child.kill(),6500)
+      await ended
+      clearTimeout(force)
+    }
+    app.exit(code)
+  })()
+  return shutdown
+}
+async function fatal(message){
+  if(quitting)return
+  log(message)
+  if(!smoke)dialog.showErrorBox('JavaLab 启动异常', String(message)+'\n日志文件位于 '+logFile)
+  await exit(1)
+}
+
+async function checkDesktop(){
+  if (!smoke || smokeStarted)return
+  smokeStarted=true
+  try {
+    // This script is fixed at build time and only operates on the packaged UI.
+    const summary=await win.webContents.executeJavaScript('('+function () {
+      return (async ()=>{
+        const wait=async(selector,limit=18000)=>{
+          const start=Date.now()
+          while(Date.now()-start<limit){
+            const el=document.querySelector(selector)
+            if(el)return el
+            await new Promise(resolve=>setTimeout(resolve,120))
+          }
+          throw new Error('桌面验证未找到 '+selector+' · '+document.body.innerText.slice(0,500))
+        }
+        const pool=await wait('[data-testid=pool-view]')
+        await wait('.monaco-editor')
+        await wait('[data-testid=timeline]')
+        return {title:document.title,pool:pool.textContent.slice(0,300),version:window.javaLab.version}
+      })()
+    }.toString()+')()')
+    await delay(500)
+    const capture=await win.webContents.capturePage()
+    if(capture.isEmpty()||!summary.title.includes('JavaLab')||!summary.pool.includes('队列长度'))throw new Error('桌面渲染校验失败')
+    writeFileSync(path.join(smokePath,'desktop.png'),capture.toPNG())
+    const verification=await win.webContents.executeJavaScript('('+function(){
+      return (async()=>{
+        const wait=async(selector,limit=24000)=>{
+          const start=Date.now()
+          while(Date.now()-start<limit) {
+            const el=document.querySelector(selector)
+            if(el)return el
+            await new Promise(r=>setTimeout(r,120))
+          }
+          throw new Error('未找到 '+selector+' · '+document.body.innerText.slice(-500))
+        }
+        ;(await wait('[data-testid=lesson-cas]')).click()
+        await wait('[data-testid=cas-view]')
+        ;(await wait('[data-testid=mode-live]')).click()
+        ;(await wait('[data-testid=start-live]')).click()
+        await wait('[data-status=completed][data-origin=local]')
+        const result=(await wait('[data-testid=cas-view]')).innerText
+        if(!result.includes('2'))throw new Error('CAS 实验结果异常')
+        return {cas:result}
+      })()
+    }.toString()+')()')
+    writeFileSync(path.join(smokePath,'smoke.json'),JSON.stringify({...summary,...verification,platform:process.platform,arch:process.arch,electron:process.versions.electron},null,2))
+    log('JAVALAB_DESKTOP_SMOKE_OK')
+    await exit(0)
+  } catch(e){await fatal(e.stack??e)}
+}
+
+async function main() {
+  Menu.setApplicationMenu(null)
+  if (smoke)smokeTimer=setTimeout(()=>void fatal('桌面自动验证超时'),90000)
+  origin=await startServer()
+  const prefs=session.defaultSession
+  prefs.setPermissionRequestHandler((_web,_permission,cb)=>cb(false))
+  prefs.setPermissionCheckHandler(()=>false)
+  prefs.webRequest.onBeforeRequest((details,cb)=>{
+    const url=details.url
+    cb({cancel:!(url.startsWith(origin+'/') || url.startsWith(origin.replace('http:','ws:')+'/') ||
+        url.startsWith('blob:'+origin+'/') || url.startsWith('data:') || url==='about:blank')})
+  })
+  ipcMain.on('lab:session',event=>{event.returnValue=trusted(event)?{session:token,version:app.getVersion()}:null})
+  ipcMain.on('lab:fullscreen',event=>{if(trusted(event))win.setFullScreen(!win.isFullScreen())})
+  ipcMain.on('lab:ready',event=>{if (trusted(event))void checkDesktop()})
+  ipcMain.on('lab:source',(event,input)=>{
+    if(!trusted(event) || typeof input!=='string')return
+    try{
+      const u=new URL(input)
+      if(u.protocol!=='https:'||u.username||u.password||u.port)return
+      if((u.hostname==='github.com' && u.pathname.startsWith('/openjdk/jdk/')) ||
+        ['docs.oracle.com','openjdk.org','jdk.java.net'].includes(u.hostname))void shell.openExternal(u.toString())
+    }catch{}
+  })
+  win=new BrowserWindow({
+    title:'JavaLab',width:1536,height:960,minWidth:1060,minHeight:720,show:false,
+    backgroundColor:'#f4f6f8',autoHideMenuBar:true,icon:path.join(__dirname,'resources','icon.png'),
+    webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,nodeIntegration:false,contextIsolation:true,
+      webSecurity:true,allowRunningInsecureContent:false,devTools:!app.isPackaged,webviewTag:false}
+  })
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+  win.webContents.on('will-navigate',(event,url)=>{if(![origin+'/',origin+'/index.html'].includes(url))event.preventDefault()})
+  win.webContents.on('will-attach-webview',event=>event.preventDefault())
+  win.webContents.on('render-process-gone',(_e,details)=>{if(!quitting)void fatal('界面进程停止 · '+details.reason)})
+  win.webContents.on('before-input-event',(event,input)=>{
+    if(input.type==='keyDown' && input.key==='F11'){event.preventDefault();win.setFullScreen(!win.isFullScreen())}
+  })
+  if(smoke)win.webContents.on('console-message',details=>{if(details.level==='error')log(details.message)})
+  win.once('ready-to-show',()=>{if(!quitting)win.show()})
+  await win.loadURL(origin+'/')
+}
+
+if(!app.requestSingleInstanceLock())app.quit()
+else {
+  app.on('second-instance',()=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.focus()}})
+  app.on('before-quit',event=>{if(!quitting){event.preventDefault();void exit(0)}})
+  app.on('window-all-closed',()=>void exit(0))
+  app.whenReady().then(main).catch(e=>fatal(e.stack??e))
+}
