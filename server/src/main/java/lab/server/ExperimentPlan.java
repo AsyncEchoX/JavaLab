@@ -68,7 +68,7 @@ record ExperimentPlan(String id, String group, Map<String, Object> options) {
             "--add-modules=jdk.jdeps", "--add-opens=java.base/java.util=ALL-UNNAMED",
             "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED"));
         if (id.equals("stack-overflow")) cmd.add("-Xss512k");
-        cmd.addAll(List.of("-cp", lib.toAbsolutePath().resolve("*").toString(),
+        cmd.addAll(List.of("-cp", lib.toAbsolutePath() + java.io.File.separator + "*",
                            "lab.worker.WorkerMain", group, id));
         return cmd;
     }
