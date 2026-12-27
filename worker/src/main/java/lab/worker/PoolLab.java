@@ -74,7 +74,7 @@ public final class PoolLab {
                 if (i != config.count()) Thread.sleep(config.interval());
             }
             if (!settled.await(remaining(deadline), NANOSECONDS)) throw new TimeoutException("任务未在预算内结束");
-            emit("drain", null, "所有提交都有结果，完成数含抛出异常和由提交者执行的任务", 24);
+            emit("drain", null, "所有提交都有结果，完成数含抛出异常和由提交者执行的任务", 23);
             if (!pool.isShutdown()) {
                 // Keep the executor open to observe an actual idle timeout before shutdown.
                 int target = config.coreTimeout() ? 0 : config.core();
@@ -104,7 +104,11 @@ public final class PoolLab {
 
     private void requestShutdown() {
         pool.shutdown();
-        emit("shutdown", null, "调用 shutdown，停止接收新任务，继续执行已接收的任务", 25);
+        emit("shutdown", null, "调用 shutdown，停止接收新任务，继续执行已接收的任务", shutdownLine());
+    }
+
+    private int shutdownLine() {
+        return config.preset().equals("shutdown") ? 20 : 25;
     }
 
     private void joinWorkers(long deadline) throws InterruptedException, TimeoutException {
@@ -165,9 +169,10 @@ public final class PoolLab {
     private synchronized void onRetire(boolean abrupt) {
         Thread current = Thread.currentThread();
         workers.remove(current);
+        boolean closing = pool.isShutdown();
         String cause = abrupt ? "任务异常使这个工作线程退出" :
-                pool.isShutdown() ? "关闭期间工作线程退出" : "空闲超时，工作线程退出";
-        emit("retire", null, current.getName() + " · " + cause, abrupt ? 16 : pool.isShutdown() ? 25 : 8);
+                closing ? "关闭期间工作线程退出" : "空闲超时，工作线程退出";
+        emit("retire", null, current.getName() + " · " + cause, abrupt ? 16 : closing ? shutdownLine() : 8);
     }
 
     private void onReject(Runnable runnable, ThreadPoolExecutor executor) {

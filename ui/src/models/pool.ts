@@ -59,12 +59,18 @@ export function poolTimeline(c:PoolConfig):LabEvent[] {
   if (error) throw new Error(error)
   const cap=c.queueType==='SynchronousQueue'?0:c.queueCapacity
   const keep=c.allowCoreThreadTimeOut?0:c.corePoolSize
+  const shutdownLine=c.preset==='shutdown'?20:25
   const events:LabEvent[]=[], workers:Worker[]=[], submittedAt:number[]=[]
   const queue:number[]=[],completed:number[]=[],failed:number[]=[],rejected:number[]=[],dropped:number[]=[]
   let now=0, arrivals=0, serial=0, next=0, started=0, waited=0, shutdown=false, settledAt=0
   let callerTask:number|null=null, callerEnd=Infinity
   const publish=(kind:string,actor:string,message:string,line:number,task:number|null=null)=>{
-    const slots=workers.map(w=>({name:w.name,task:w.task,uses:w.uses,state:w.task!=null?'TIMED_WAITING':workers.length>keep?'TIMED_WAITING':'WAITING'}))
+    // Snapshots represent the boundaries of the actions. Only between them does the task sleep.
+    const slots=workers.map(w=>({
+      name:w.name,task:w.task,uses:w.uses,
+      state:kind==='create'&&w===workers.at(-1)?'NEW':w.name===actor?'RUNNABLE':
+        w.task!==null||workers.length>keep?'TIMED_WAITING':'WAITING'
+    }))
     const view:PoolViewData={preset:c.preset,workers:slots,queue:[...queue],task,callerTask,completed:[...completed],
       failed:[...failed],rejected:[...rejected],dropped:[...dropped],shutdown}
     const vars:Variables={active:slots.filter(w=>w.task!==null).length,core:c.corePoolSize,max:c.maximumPoolSize,poolSize:slots.length,queued:queue.length,
@@ -72,13 +78,14 @@ export function poolTimeline(c:PoolConfig):LabEvent[] {
       avgWaitMs:started?round(waited/started):0,throughput:completed.length?round(1000*completed.length/Math.max(1,settledAt||now)):0,
       queueCapacity:cap,queueType:c.queueType,rejectionPolicy:c.rejectionPolicy,keepAliveTime:c.keepAliveTime,
       allowCoreThreadTimeOut:c.allowCoreThreadTimeOut,submitInterval:c.submitInterval,taskDuration:c.taskDuration,taskCount:c.taskCount}
+    const mainRunnable=callerTask===null&&arrivals<c.taskCount&&c.submitInterval===0
     events.push({seq:events.length+1,atMs:now,kind,actor,message,line,vars,view,
-      threads:{main:callerTask!==null?'TIMED_WAITING':'RUNNABLE',...Object.fromEntries(slots.map(w=>[w.name,w.state]))}})
+      threads:{main:mainRunnable?'RUNNABLE':'TIMED_WAITING',...Object.fromEntries(slots.map(w=>[w.name,w.state])),[actor]:'RUNNABLE'}})
   }
-  const addWorker=()=>{
+  const addWorker=(creator='main')=>{
     const w:Worker={name:'W-'+(++serial),task:null,uses:0,deadline:Infinity,idleSince:now}
     workers.push(w)
-    publish('create','main','创建 '+w.name+'，当前工作线程数为 '+workers.length,7)
+    publish('create',creator,(creator==='main'?'创建 ':creator+' 退出前补建 ')+w.name+'，尚未 start',7)
     return w
   }
   const start=(w:Worker,id:number)=>{
@@ -100,15 +107,15 @@ export function poolTimeline(c:PoolConfig):LabEvent[] {
   }
   const retire=(w:Worker,why:string,line:number)=>{
     workers.splice(workers.indexOf(w),1)
-    publish('retire',w.name,why+'，'+w.name+' 退出',line)
+    publish('retire',w.name,why+'，从池中移除 '+w.name,line)
   }
   const drop=(id:number,why:string)=>{
     dropped.push(id)
-    publish('drop','main',why+'，丢弃 #'+id,19,id)
+    publish('drop','main',why+'，丢弃 #'+id,c.rejectionPolicy==='AbortPolicy'?19:7,id)
   }
   const close=()=>{
     shutdown=true
-    publish('shutdown','main','调用 shutdown，继续处理已接收的任务',25)
+    publish('shutdown','main','调用 shutdown，继续处理已接收的任务',shutdownLine)
   }
   const submit=(id:number)=>{
     submittedAt[id]=now
@@ -123,7 +130,12 @@ export function poolTimeline(c:PoolConfig):LabEvent[] {
         return
       }
       const idle=workers.find(w=>w.task===null)
-      if (idle&&cap===0) {start(idle,id);return}
+      if (idle&&cap===0) {
+        publish('enqueue','main','将 #'+id+' 直接移交给等待者，不占用队列空间',4,id)
+        publish('dequeue',idle.name,'直接接手 #'+id,4,id)
+        start(idle,id)
+        return
+      }
       if (workers.length<c.maximumPoolSize) {start(addWorker(),id);return}
     }
     rejected.push(id)
@@ -143,11 +155,11 @@ export function poolTimeline(c:PoolConfig):LabEvent[] {
     const done=completed.length+dropped.length===c.taskCount
     if (done && !settledAt) {
       settledAt=now
-      publish('drain','main','已提交的任务都有结果',24)
+      publish('drain','main','已提交的任务都有结果',23)
     }
     if (shutdown||done&&workers.length<=keep) {
       if (!shutdown) close()
-      if (!queue.length) for (const w of [...workers]) if(w.task===null) retire(w,'关闭回收',25)
+      if (!queue.length) for (const w of [...workers]) if(w.task===null) retire(w,'关闭回收',shutdownLine)
       if (done) break
     }
     const idle=workers.filter(w=>w.task===null).sort((a,b)=>a.idleSince-b.idleSince)[0]
@@ -166,7 +178,7 @@ export function poolTimeline(c:PoolConfig):LabEvent[] {
           failed.push(id)
           publish('fail',w.name,'#1 抛出异常，工作线程将异常退出',16,id)
           retire(w,'异常退出',16)
-          if (!shutdown||queue.length) addWorker()
+          if (!shutdown||queue.length) addWorker(w.name)
         } else publish('complete',w.name,'任务 #'+id+' 已完成',17,id)
         drainToIdle()
       }

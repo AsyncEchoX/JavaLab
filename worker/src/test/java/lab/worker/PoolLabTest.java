@@ -34,6 +34,8 @@ class PoolLabTest {
         assertEquals(last.number("taskCount"), last.number("completed") + last.number("dropped"));
         assertTrue(kinds(run).containsAll(List.of("pool-open", "create", "submit", "start", "complete",
                 "shutdown", "drain", "retire", "terminated")));
+        assertEquals(preset.equals("shutdown") ? 20 : 25,
+                run.stream().filter(r -> r.kind().equals("shutdown")).findFirst().orElseThrow().event.get("line"));
         if (preset.equals("exception")) {
             assertEquals(List.of(1), last.ids("failed"));
             assertTrue(kinds(run).contains("fail"));
@@ -59,6 +61,8 @@ class PoolLabTest {
         var last = run.getLast();
         assertTrue(kinds(run).containsAll(List.of("enqueue", "dequeue", "reject", "reuse")));
         assertEquals(List.of(3), last.ids("rejected"));
+        run.stream().filter(r -> r.kind().equals("drop")).forEach(r ->
+                assertEquals(policy.equals("AbortPolicy") ? 19 : 7, r.event.get("line")));
         assertEquals(switch (policy) {
             case "CallerRunsPolicy" -> List.of();
             case "DiscardOldestPolicy" -> List.of(2);
@@ -148,6 +152,14 @@ class PoolLabTest {
         double previousTime = -1;
         int previousCompleted = 0;
         for (Row row : events) {
+            Map<?, ?> threads = (Map<?, ?>) row.event.get("threads");
+            assertEquals("RUNNABLE", threads.get(row.event.get("actor")));
+            if (row.kind().equals("create")) {
+                var slots = (List<?>) row.view().get("workers");
+                var newest = (Map<?, ?>) slots.getLast();
+                assertEquals("NEW", newest.get("state"));
+                assertEquals("NEW", threads.get(newest.get("name")));
+            }
             assertTrue(row.number("active") <= row.number("max"));
             assertTrue(row.number("queued") <= row.number("queueCapacity"));
             assertEquals(row.number("queued"), row.ids("queue").size());

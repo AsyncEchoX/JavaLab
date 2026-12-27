@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -77,6 +78,9 @@ class ConcurrencyLabTest {
             }
             case "cas" -> {
                 assertEquals(List.of(0, 0, 0, 1, 1, 1, 2, 2), rows.stream().map(r -> r.value("value")).toList());
+                assertEquals(List.of(0, 0, 1), all(rows, "cas").stream().map(r -> r.value("expected")).toList());
+                assertEquals(List.of(1, 1, 2), last.attempts().stream().map(a -> a.get("next")).toList());
+                assertNull(last.value("expected")); // The controller never attempted CAS with the final value.
                 assertEquals(List.of("success", "failure", "success"), last.attempts().stream().map(a -> a.get("result")).toList());
                 assertEquals(1L, last.value("failures"));
                 assertEquals(2L, last.value("successes"));
@@ -121,6 +125,7 @@ class ConcurrencyLabTest {
                 assertEquals("等待者", one(rows, "resume").view().get("owner"));
                 assertEquals(0, one(rows, "release").value("state"));
                 assertEquals(List.of("读者-B"), one(rows, "shared-queue").view().get("queue"));
+                assertEquals(0, one(rows, "shared-queue").value("state"));
                 assertEquals("shared", last.value("mode"));
                 assertEquals(2, last.value("state"));
             }
@@ -188,6 +193,44 @@ class ConcurrencyLabTest {
             }
             default -> fail(id);
         }
+    }
+
+    @Test
+    void contentionInsideTheTraceSinkDoesNotCountAsBlockingOnGate() throws Exception {
+        var sinkLock = new Object();
+        var recording = new CountDownLatch(1);
+        var observed = new AtomicReference<Thread>();
+        var error = new AtomicReference<Throwable>();
+        var rows = new ArrayList<Row>();
+        var controller = Thread.ofPlatform().daemon().unstarted(() -> {
+            try {
+                ConcurrencyLab.run("thread-state", Map.of(), new Trace(event -> {
+                    var row = new Row(event);
+                    if ("RUNNABLE".equals(row.value("state"))) {
+                        observed.set(Thread.currentThread());
+                        recording.countDown();
+                        synchronized (sinkLock) { rows.add(row); }
+                    } else rows.add(row);
+                }));
+            } catch (Throwable ex) {
+                error.set(ex);
+            }
+        });
+        synchronized (sinkLock) {
+            controller.start();
+            assertTrue(recording.await(2, TimeUnit.SECONDS));
+            long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while ((observed.get().getState() != Thread.State.BLOCKED || LockSupport.getBlocker(controller) == null)
+                    && System.nanoTime() < limit) Thread.sleep(1);
+            assertEquals(Thread.State.BLOCKED, observed.get().getState());
+            // The observer must still be parked on the arrival signal, not accepting this BLOCKED.
+            assertNotNull(LockSupport.getBlocker(controller));
+        }
+        controller.join(3000);
+        assertFalse(controller.isAlive());
+        assertNull(error.get());
+        assertEquals(List.of("NEW", "RUNNABLE", "BLOCKED", "WAITING", "TIMED_WAITING", "TERMINATED"),
+                rows.stream().map(r -> r.value("state")).toList());
     }
 
     @Test

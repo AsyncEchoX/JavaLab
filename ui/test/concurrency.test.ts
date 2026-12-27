@@ -63,8 +63,16 @@ describe('并发教学内容与实测记录一一对应', () => {
     const cas = modelRun(concurrencyLessons.find(l => l.id === 'cas')!)
     const values = cas.events.map(e => e.vars.value)
     expect(values).toEqual([0, 0, 0, 1, 1, 1, 2])
+    expect(cas.events.map(e => e.vars.expected)).toEqual([undefined, 0, 0, 0, 0, 1, 1])
+    expect(cas.events[4].view).toMatchObject({value:1, attempts:[
+      {actor:'A',expected:0,next:1,result:'success'},{actor:'B',expected:0,next:1,result:'failure'},
+    ]})
+    expect(cas.events[5].view).toMatchObject({value:1, attempts:[
+      {result:'success'},{result:'failure'},{actor:'B',expected:1,next:2,result:'pending'},
+    ]})
     const states = modelRun(concurrencyLessons.find(l => l.id === 'thread-state')!)
     expect(states.events.map(e => e.vars.state)).toEqual([...validStates])
+    expect(states.events[1].threads.主线程).toBe('TIMED_WAITING')
     states.events.forEach((e, i) => expect(e.view).toMatchObject({ history: [...validStates].slice(0, i + 1) }))
   })
 })

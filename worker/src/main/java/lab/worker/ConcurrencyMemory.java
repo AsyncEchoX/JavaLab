@@ -53,11 +53,11 @@ final class ConcurrencyMemory {
                 comparison(s, value, attempts, "cas", "B 重试一次，CAS 返回 " + retried, 20, fresh);
             }
         });
-        comparison(s, value, attempts, "init", "两个线程各尝试将原子计数器加一，用闸门控制读写顺序", 4, 0);
+        comparison(s, value, attempts, "init", "两个线程各尝试将原子计数器加一，用闸门控制读写顺序", 4, null);
         a.start();
         b.start();
         s.join(a, b);
-        comparison(s, value, attempts, "result", "一次比较失败没有覆盖新值，两个增量都已保留", 24, value.get());
+        comparison(s, value, attempts, "result", "一次比较失败没有覆盖新值，两个增量都已保留", 24, null);
     }
 
     private static Map<String, Object> attempt(String actor, int expected, String result) {
@@ -65,12 +65,16 @@ final class ConcurrencyMemory {
     }
 
     private static void comparison(ConcurrencyScope s, AtomicInteger value, List<Map<String, Object>> attempts,
-                                   String kind, String msg, int line, int expected) {
+                                   String kind, String msg, int line, Integer expected) {
+        int actual = value.get();
         long success = attempts.stream().filter(e -> "success".equals(e.get("result"))).count();
         long failures = attempts.stream().filter(e -> "failure".equals(e.get("result"))).count();
-        s.observe(Thread.currentThread(), kind, msg, line, Map.of("value", value.get(), "expected", expected,
-                        "successes", success, "failures", failures),
-                Map.of("value", value.get(), "attempts", List.copyOf(attempts)));
+        // Only the actor holding a local snapshot has an expected CAS operand.
+        var vars = expected == null
+                ? Map.of("value", actual, "successes", success, "failures", failures)
+                : Map.of("value", actual, "expected", expected, "successes", success, "failures", failures);
+        s.observe(Thread.currentThread(), kind, msg, line, vars,
+                Map.of("value", actual, "attempts", List.copyOf(attempts)));
     }
 
     static void aba(ConcurrencyScope s) throws Exception {

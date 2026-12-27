@@ -29,7 +29,7 @@ class Demo { // 以突发流量为例，参数可在实验面板修改
                 if (closeEarly && i == 6) pool.shutdown(); // 提前关闭只继续处理已接收的任务
                 if (i < 12) Thread.sleep(45); // 用两次提交之间的间隔控制流量
             } // 结束本轮提交
-            Thread.sleep(1800); // 给默认任务和空闲回收留出观察窗口
+            Thread.sleep(1800); // 给任务和空闲回收留出观察窗口，实测探针使用有界等待确认任务结算
         } finally { // 工作线程的生命周期需要显式管理
             pool.shutdown(); // 拒绝后续提交，继续清空已有队列
             if (!pool.awaitTermination(3, TimeUnit.SECONDS)) pool.shutdownNow(); // 限时等待，超时则请求中断
@@ -37,7 +37,7 @@ class Demo { // 以突发流量为例，参数可在实验面板修改
     } // 主线程退出
 } // 示例结束`,
     steps: poolSteps(),
-    conclusion: '先看当前工作线程数是否小于 corePoolSize，再看队列能否接收。入队失败时才尝试扩容到 maximumPoolSize。线程复用与回收取决于取任务时的线程数和超时设置。计数中的完成包含异常结束与调用者代跑，吞吐量按首个提交到最后一次任务结算计算。',
+    conclusion: '提交时先看工作线程数是否小于 corePoolSize，再看队列能否接收。入队失败时尝试扩容到 maximumPoolSize。入队成功后还会复查运行状态，池仍在运行且工作线程数为 0 时会补建一个线程取任务。完成数包含异常结束与调用者代跑，吞吐量按首个提交到最后一次任务结算计算。',
     questions: [
       ['队列已经有等待者，后来的任务为何反而先执行？', '队列满时，execute 可能把新任务作为新工作线程的 firstTask。该线程先执行它，之后才从队列取任务。FIFO 只约束在同一个队列中等待的任务。'],
       ['排队的任务越来越多，调大 maximumPoolSize 一定有用吗？', '如果队列一直能接收，扩容路径很少触发。要结合等待时间、队列容量和服务能力选参数。这里的 LinkedBlockingQueue 也显式设置了容量。'],
@@ -59,21 +59,21 @@ class Demo { // 以突发流量为例，参数可在实验面板修改
     source: `import java.util.concurrent.*; // 使用倒计时闸门安排可观测的停顿
 class Demo { // 观察同一个线程在不同动作间的变化
     public static void main(String[] args) throws Exception { // 主线程负责控制时序
-        Object gate = new Object(); // 作为 synchronized 的监视器
+        Object gate = new Object(); var atGate = new CountDownLatch(1); // 监视器与到达信号
         var release = new CountDownLatch(1); // 第一次等待没有时间上限
         var timed = new CountDownLatch(1); // 第二次等待有时间上限
         Thread t = new Thread(() -> { // 创建但尚未启动时为 NEW
             System.out.println(Thread.currentThread().getState()); // 在 run 内观察自己的 RUNNABLE 状态
-            synchronized (gate) { // 主线程持有 gate 时，这里会进入 BLOCKED
+            atGate.countDown(); synchronized (gate) { // 发出到达信号，尝试进入主线程持有的监视器
                 try { release.await(); } // 无时限等待，进入 WAITING，期间仍持有 gate
                 catch (InterruptedException e) { Thread.currentThread().interrupt(); return; } // 响应取消
             } try { timed.await(2, TimeUnit.SECONDS); } // 离开同步块后限时等待，进入 TIMED_WAITING
             catch (InterruptedException e) { Thread.currentThread().interrupt(); } // 保留中断语义
         }, "观察对象"); // 给被观察线程命名
         System.out.println(t.getState()); // 启动前读到 NEW
-        synchronized (gate) { // 让主线程先占住监视器
-            t.start(); waitFor(t, Thread.State.BLOCKED); // 等到子线程确实在尝试进入同步块
-        } // 释放监视器，子线程得以执行第一次 await
+        synchronized (gate) { t.start(); // 主线程先占住监视器，再启动子线程
+            if (!atGate.await(1, TimeUnit.SECONDS)) { t.interrupt(); throw new AssertionError(); } // 先等打印完成，避免误判输出时的锁竞争
+            waitFor(t, Thread.State.BLOCKED); } // 确认子线程争用 gate 后再释放监视器
         waitFor(t, Thread.State.WAITING); release.countDown(); // 打开第一个闸门
         waitFor(t, Thread.State.TIMED_WAITING); timed.countDown(); // 在超时前打开第二个闸门
         t.join(); System.out.println(t.getState()); // 正常返回后观察 TERMINATED
@@ -121,7 +121,7 @@ class Demo { // 用三个闸门指定一种可重复的竞争顺序
             await(aRead); // 确保 A 已读取
             int old = value.get(); // B 仍然读到 0
             bRead.countDown(); await(aDone); // 等到 A 成功提交
-            boolean ok = value.compareAndSet(old, old + 1); // 期望 0，实际为 1，返回 false
+            boolean ok = value.compareAndSet(old, old + 1); System.out.println(ok); // 期望 0，实际为 1，输出 false
             if (!ok) { // 在这个受控时序里只需重试一次
                 int fresh = value.get(); // 读取 1，随之重新计算下一步
                 System.out.println(value.compareAndSet(fresh, fresh + 1)); // 期望 1，写入 2
@@ -141,9 +141,9 @@ class Demo { // 用三个闸门指定一种可重复的竞争顺序
       casStep(10, 'A 的比较匹配，原子更新成功', 'A', 1, ['success', 'pending']),
       casStep(17, 'B 期望 0，实际为 1，比较失败且没有写入', 'B', 1, ['success', 'failure']),
       casStep(19, 'B 重读共享值，目标从 1 重算为 2', 'B', 1, ['success', 'failure', 'pending']),
-      casStep(20, '第二次比较匹配，B 保留两次增量', 'B', 2, ['success', 'failure', 'success']),
+      casStep(20, 'B 的第二次比较匹配，A、B 的增量都得到保留', 'B', 2, ['success', 'failure', 'success']),
     ],
-    conclusion: '一次 compareAndSet 把比较和条件写入合成不可分割的一步。B 的第一次尝试失败时不会写回，也不会自动重试。三个闸门只控制调度，比较结果来自真实 AtomicInteger。',
+    conclusion: '一次 compareAndSet 把比较和条件写入合成不可分割的一步。B 的第一次尝试失败时不会写回，也不会自动重试。实测时三个闸门控制读取和提交的顺序，比较结果来自 AtomicInteger。模拟模式逐步推演这一时序。',
     questions: [
       ['get 再 set 为什么不能代替 CAS？', '两个调用之间可以插入其他线程的写入。CAS 将快照作为期望值，只有提交时仍匹配才修改共享值。'],
       ['比较失败说明其他线程一定改过值吗？', '这里使用强 compareAndSet，失败说明比较瞬间不匹配。某些 weakCompareAndSet 变体还允许无竞争时失败，应按具体方法契约处理。'],
@@ -209,9 +209,9 @@ class Demo { // 分别创建独占与共享实例，每个实例只走一种路�
             p.acquireShared(1); // 取得剩余的一份
             try { held.countDown(); finish.await(); } // 保持许可，直到收到结束信号
             catch (InterruptedException e) { Thread.currentThread().interrupt(); } // 响应中断
-            finally { p.releaseShared(1); } // 归还许可
-        }); // 读者 A 定义结束
-        Thread b = new Thread(() -> { p.acquireShared(1); p.releaseShared(1); }); // 读者 B 也需要一份
+            finally { p.releaseShared(1); } }); // 读者 A 在结束前归还许可
+        Thread b = new Thread(() -> { // 读者 B 等待时可以响应中断
+            try { p.acquireSharedInterruptibly(1); p.releaseShared(1); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }); // 成功获取才归还
         a.start(); held.await(); b.start(); // 等到许可耗尽才启动 B
         queued(p, b); p.releaseShared(1); // B 已排队，主线程归还一份
         b.join(); finish.countDown(); // B 用完后允许 A 退出
@@ -250,6 +250,6 @@ class Demo { // 分别创建独占与共享实例，每个实例只走一种路�
       ['取消后节点马上从每个链接消失吗？', '不能这样假定。OpenJDK 21 GA 的 cancelAcquire 会设置取消状态，必要时由 cleanQueue 协助整理。监控接口给出等待线程快照，无法代表原始链表。'],
       ['为什么不能直接照搬旧文章里的 waitStatus 和 SIGNAL？', '旧实现的字段与状态编码和 21 GA 有差异。应对照同一标签下的 Node、acquire、cancelAcquire 和 ConditionObject 一起阅读。'],
     ],
-    pitfalls: ['框架没有规定 state 必须表示持有次数，本例的互斥器也不支持重入。', '被唤醒只表示可以继续尝试获取。抢占、公平策略和取消都会影响最终顺序。', 'getQueuedThreads 不保证返回顺序。实测中的每个采样队列最多只有一名等待者。'],
+    pitfalls: ['框架没有规定 state 必须表示持有次数，本例的互斥器也不支持重入。', '被唤醒只表示可以继续尝试获取。抢占、公平策略和取消都会影响最终顺序。', '模型的“取消等待”针对可中断获取。条件等待者释放互斥器后即使被中断，也要重新获取它，await 才能返回或抛出中断异常。', 'getQueuedThreads 不保证返回顺序。实测中的每个采样队列最多只有一名等待者。'],
   },
 ]

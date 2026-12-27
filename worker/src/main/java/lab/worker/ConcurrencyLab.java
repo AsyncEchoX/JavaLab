@@ -54,7 +54,7 @@ public final class ConcurrencyLab {
             s.event("write", "计算线程写入共享数组", 7, Map.of("result", value[0], "isAlive", true));
         });
         s.event("new", "构造 Thread 尚未调度执行", 5, Map.of("result", value[0], "isAlive", t.isAlive()));
-        s.event("start", "调用 start，接下来由调度器安排执行", 9, Map.of("result", value[0], "isAlive", t.isAlive()));
+        s.event("start", "即将调用 start，此刻线程仍为 NEW", 9, Map.of("result", value[0], "isAlive", t.isAlive()));
         t.start();
         s.join(t);
         s.event("join", "join 正常返回，可以读到计算结果", 10, Map.of("result", value[0], "isAlive", t.isAlive()));
@@ -69,11 +69,13 @@ public final class ConcurrencyLab {
 
     private static void states(ConcurrencyScope s) throws Exception {
         Object gate = new Object();
+        CountDownLatch atGate = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch timed = new CountDownLatch(1);
         List<String> history = new ArrayList<>();
         Thread actor = s.actor("观察对象", () -> {
             status(s, Thread.currentThread(), history, "进入 run，Java 的 RUNNABLE 同时涵盖就绪与运行", 8);
+            atGate.countDown();
             synchronized (gate) {
                 release.await();
             }
@@ -82,6 +84,8 @@ public final class ConcurrencyLab {
         status(s, actor, history, "尚未调用 start", 7);
         synchronized (gate) {
             actor.start();
+            // A transient BLOCKED inside the trace sink is not monitor contention on gate.
+            s.await(atGate);
             s.state(actor, Thread.State.BLOCKED);
             status(s, actor, history, "主线程持有 gate，观察对象在等待进入 synchronized", 9);
         }

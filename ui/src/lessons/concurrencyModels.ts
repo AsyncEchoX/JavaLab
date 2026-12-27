@@ -14,7 +14,7 @@ const states = ['NEW', 'RUNNABLE', 'BLOCKED', 'WAITING', 'TIMED_WAITING', 'TERMI
 export function stateStep(index: number, line: number, message: string): Step {
   const state = states[index]
   return step(line, message, { state, alive: index !== 0 && index !== 5 }, '观察对象',
-    { 主线程: index === 1 ? 'WAITING' : 'RUNNABLE', 观察对象: state },
+    { 主线程: index === 1 ? 'TIMED_WAITING' : 'RUNNABLE', 观察对象: state },
     { state, history: states.slice(0, index + 1) })
 }
 
@@ -23,10 +23,12 @@ export function casStep(line: number, message: string, actor: string, value: num
   const attempts = results.map((result, index) => ({
     actor: index === 0 ? 'A' : 'B', expected: index === 2 ? 1 : 0, next: index === 2 ? 2 : 1, result,
   }))
-  const vars = {
-    value, expected: attempts.at(-1)?.expected ?? 0, successes: results.filter(r => r === 'success').length,
+  const vars: Variables = {
+    value, successes: results.filter(r => r === 'success').length,
     failures: results.filter(r => r === 'failure').length,
   }
+  const current = attempts.findLast(attempt => attempt.actor === actor)
+  if (current) vars.expected = current.expected
   const threads = actor === '主线程' ? { A: 'NEW', B: 'NEW' }
     : actor === 'A' ? { A: 'RUNNABLE', B: 'WAITING' }
     : { A: results[0] === 'success' ? 'TERMINATED' : 'WAITING', B: 'RUNNABLE' }

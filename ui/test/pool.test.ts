@@ -3,6 +3,47 @@ import {poolDefaults,poolError,poolTimeline,policies,queues,presets,configuredPo
 import {coreLessons} from '../src/lessons/concurrencyCore'
 
 describe('可配置线程池模型',()=>{
+  it('核心为零时先入队，复查发现没有工作线程才补建取任务的线程',()=>{
+    const events=poolTimeline({...poolDefaults('burst'),corePoolSize:0,maximumPoolSize:1,taskCount:1})
+    expect(events.slice(1,6).map(e=>e.kind)).toEqual(['submit','enqueue','create','dequeue','start'])
+    expect(events[2].vars).toMatchObject({queued:1,poolSize:0})
+    expect(events[3].vars).toMatchObject({queued:1,poolSize:1})
+    expect(events[4].vars).toMatchObject({queued:0,poolSize:1})
+    expect(events.at(-1)!.vars).toMatchObject({completed:1,dropped:0,poolSize:0})
+  })
+  it('线程工厂返回 NEW，执行操作的线程为 RUNNABLE，在任务间休眠时才是 TIMED_WAITING',()=>{
+    const events=poolTimeline(poolDefaults('exception'))
+    for(const event of events){
+      expect(event.threads[event.actor]).toBe('RUNNABLE')
+      const slots=(event.view as PoolViewData).workers
+      if(event.kind==='create')expect(slots.at(-1)?.state).toBe('NEW')
+      for(const worker of slots)expect(worker.state).toBe(event.threads[worker.name])
+    }
+    const second=events.filter(e=>e.kind==='submit')[1]
+    expect(second.threads['W-1']).toBe('TIMED_WAITING')
+    const fail=events.findIndex(e=>e.kind==='fail')
+    expect(events.slice(fail,fail+3).map(e=>e.actor)).toEqual(['W-1','W-1','W-1'])
+  })
+  it('SynchronousQueue 由等待者直接接手，复用线程时仍能追踪交接且队列恒空',()=>{
+    const events=poolTimeline({...poolDefaults('burst'),queueType:'SynchronousQueue',
+      corePoolSize:1,maximumPoolSize:1,submitInterval:120,taskCount:2,taskDuration:50})
+    expect(events.every(e=>e.vars.queued===0&&e.vars.queueCapacity===0)).toBe(true)
+    const handoff=events.filter(e=>(e.view as PoolViewData).task===2)
+    expect(handoff.map(e=>e.kind)).toEqual(['submit','enqueue','dequeue','reuse','complete'])
+    expect(handoff[1].message).toContain('直接移交')
+    expect(handoff[2].actor).toBe('W-1')
+    expect(handoff[3].vars.avgWaitMs).toBe(0)
+  })
+  it('仅 AbortPolicy 抛拒绝异常，提前 shutdown 对应循环内的关闭调用',()=>{
+    const source=coreLessons.find(l=>l.id==='pool')!.source.split('\n')
+    for(const rejectionPolicy of policies){
+      const events=poolTimeline({...poolDefaults('shutdown'),rejectionPolicy})
+      expect(source[events.find(e=>e.kind==='shutdown')!.line-1]).toContain('if (closeEarly')
+      const drops=events.filter(e=>e.kind==='drop')
+      expect(drops).toHaveLength(5)
+      for(const e of drops)expect(source[e.line-1].includes('catch (RejectedExecutionException')).toBe(rejectionPolicy==='AbortPolicy')
+    }
+  })
   it('跨队列与拒绝策略组合，任务不丢账且池最终关闭',()=>{
     for (const queueType of queues) for (const rejectionPolicy of policies) for(const corePoolSize of [0,1,4]) {
       if (queueType==='SynchronousQueue'&&rejectionPolicy==='DiscardOldestPolicy') continue

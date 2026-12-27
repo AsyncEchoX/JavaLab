@@ -71,7 +71,7 @@ export function aqsTransition(prev:LabEvent,actor:string,action:AqsAction):LabEv
     const first=s.queue[0]
     if (!first) return ''
     const parked=s.phase[first]==='parked'||s.phase[first]==='transferred'
-    s.phase[first]='woken'
+    if (parked) s.phase[first]='woken'
     return parked?'，唤醒 '+first+'。它仍需重新获取':'，队首 '+first+' 可以重试'
   }
   switch(action) {
@@ -79,31 +79,37 @@ export function aqsTransition(prev:LabEvent,actor:string,action:AqsAction):LabEv
       const available=exclusive?s.state===0:s.state>0
       if (!available) {
         if (s.queue.includes(actor)) {
+          const check=s.phase[actor]==='woken'?'唤醒后重试':'队首复查'
           s.phase[actor]='queued'
-          return next('唤醒后资源已被拿走，仍在队首，可重新阻塞',35,709,'retry')
+          return next(check+(exclusive?'时互斥器已被占用':'时许可不足')+'，仍在队首，可以阻塞等待',
+            exclusive?8:18,exclusive?709:707,'retry')
         }
         s.phase[actor]='failed'
-        return next(exclusive?'CAS 期望 0，当前值为 1，独占获取失败':'当前没有可用许可，共享获取失败',exclusive?27:56,exclusive?568:707,'cas-failed')
+        if(exclusive)return next('CAS 期望 0，当前值为 1，独占获取失败',8,568,'cas-failed')
+        return next('剩余许可为 0，tryAcquireShared 直接返回 -1。未执行 CAS，state 保持为 0',18,707,'shared-failed')
       }
       const fromQueue=s.queue[0]===actor
+      const resuming=s.reacquiring.includes(actor)
       if (fromQueue) s.queue.shift()
       delete s.phase[actor]
       s.reacquiring=s.reacquiring.filter(a=>a!==actor)
       s.holders.push(actor)
       if (exclusive) {s.owner=actor;s.state=1}
       else s.state--
+      if (resuming) return next(actor+' 重新获得互斥器，节点成为新的 head。await 返回后还需复查业务条件',36,1718,'resume')
       const result=exclusive?actor+' 通过 CAS 把 state 从 0 改为 1，成为独占持有者':actor+' 获得一份许可，剩余 '+s.state
       return next(result+(fromQueue?'。成功的队首节点成为新的 head':'')+(!exclusive&&fromQueue?wake():''),
-        exclusive?(fromQueue?35:25):48,fromQueue?717:568,'acquire')
+        exclusive?9:18,fromQueue?717:568,'acquire')
     }
     case 'enqueue':
       s.head=true
       s.queue.push(actor)
       s.phase[actor]='queued'
-      return next(actor+' 通过尾指针 CAS 加入同步队列，尚未阻塞',exclusive?31:58,741)
+      return next(actor+' 通过尾指针 CAS 加入同步队列，尚未阻塞',exclusive?28:56,741)
     case 'park':
       s.phase[actor]='parked'
-      return next('标记 WAITING 并复查获取条件，随后通过 LockSupport.park 等待',exclusive?31:58,754)
+      return next('标记 WAITING 并复查获取条件，随后通过 LockSupport.park 等待',
+        s.reacquiring.includes(actor)?36:exclusive?28:56,754)
     case 'release':
     case 'await':{
       s.holders=s.holders.filter(h=>h!==actor)
@@ -111,16 +117,18 @@ export function aqsTransition(prev:LabEvent,actor:string,action:AqsAction):LabEv
       else s.state++
       if(action==='await'){
         s.condition.push(actor)
+        if(s.condition.length===3)return next('三个线程都在等待条件，已无人能发出 signal。回退一步，让最后一名持有者先通知其他线程',36,1559,'condition-wait')
         return next(actor+' 进入条件队列并完全释放互斥器'+wake(),36,1559,'condition-wait')
       }
-      return next((exclusive?'释放互斥器，state 回到 0':'归还一个许可，state 变为 '+s.state)+wake(),exclusive?46:59,exclusive?1058:1145)
+      return next((exclusive?'释放互斥器，state 回到 0':'归还一个许可，state 变为 '+s.state)+wake(),exclusive?14:22,exclusive?1058:1145)
     }
     case 'cancel':{
       const first=s.queue[0]===actor
       s.queue=s.queue.filter(item=>item!==actor)
       delete s.phase[actor]
-      const free=exclusive?s.state===0:s.state>0
-      return next('模拟可中断获取被取消，略去已取消节点的清理过程'+(first&&free?wake():''),29,822)
+      // cleanQueue calls signalNext(head) after unlinking its cancelled successor, even if held (L797).
+      const successor=first&&s.queue.length>0
+      return next('取消可中断获取，清理已取消的节点'+(successor?wake():''),exclusive?29:56,successor?797:822)
     }
     case 'signal':{
       const waiter=s.condition.shift()!
