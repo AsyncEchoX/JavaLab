@@ -6,7 +6,7 @@
 
 - 62 个专题均有 Java 源码、步骤、结论、问答和误区讲解。59 个专题有子 JVM 录制数据，占 95.2%。其余 3 个专题只作教学模拟，分别是标记清除、复制算法、标记整理。
 - 在 JDK `21.0.13.1+2-LTS` 上编译 91 份示例，包含 62 份默认源码、5 套线程池参数和 12 个集合实验各两组边界参数。检查使用 JavaCompiler、`--release 21` 和 `-proc:none`，仅编译界面示例，不加载或运行生成的类。
-- Codex Cloud · Linux · 21.0.13.1+2-LTS 于 `2026-12-27T01:32:06.562Z` 开始录制。已校验 63 份文件的 SHA-256、环境信息和 757 个事件。其中 740 个事件定位到带讲解的代码行，17 个编译、反汇编、索引或 JFR 事件属于整个程序，行号为 0。
+- Codex Cloud · Linux · 21.0.13.1+2-LTS 于 `2026-12-27T01:57:33.142Z` 开始录制。已校验 63 份文件的 SHA-256、环境信息和 757 个事件。其中 740 个事件定位到带讲解的代码行，17 个编译、反汇编、索引或 JFR 事件属于整个程序，行号为 0。
 - 模拟共 602 步，均有代码行定位。线程池计入 5 套预设，AQS 计入独占和共享两条演示路径。交互中由用户额外创建的路径不计入固定步骤数。
 - 44 个 Java 源码引用同时匹配了 JDK 的 `lib/src.zip`。6 个 HotSpot C++ 锚点和 12 个官方规范锚点按已核验的来源记录检查。源码位置固定使用 OpenJDK `jdk-21+35`，补丁版可能移动同一声明，表中另列本次编译环境对应行。
 
@@ -42,7 +42,7 @@
 | AtomicInteger 原子自增 `atomic-integer` | 子 JVM 观测 | [1](recordings/atomic-integer.json) | 6 | 6 | 15 | 2 / 2 | [AtomicInteger.java L217](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/atomic/AtomicInteger.java#L217) | 217 |
 | volatile 可见性 `volatile` | 子 JVM 观测 | [1](recordings/volatile.json) | 4 | 6 | 14 | 3 / 2 | [JLS §17.4.5](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.5) | — |
 | happens-before 先行发生 `happens-before` | 子 JVM 观测 | [1](recordings/happens-before.json) | 3 | 5 | 11 | 2 / 2 | [JLS §17.4.5](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.5) | — |
-| 指令重排序与内存模型 `reordering` | 有界采样 | [1](recordings/reordering.json) | 16 | 6 | 24 | 3 / 2 | [JLS §17.4](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4) | — |
+| 指令重排序与内存模型 `reordering` | 有界采样 | [1](recordings/reordering.json) | 16 | 6 | 28 | 3 / 2 | [JLS §17.4](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4) | — |
 | Condition 等待与通知 `condition` | 子 JVM 观测 | [1](recordings/condition.json) | 5 | 5 | 20 | 3 / 2 | [AbstractQueuedSynchronizer.java L1689](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/locks/AbstractQueuedSynchronizer.java#L1689) | 1728 |
 | LockSupport 停泊与许可 `lock-support` | 子 JVM 观测 | [1](recordings/lock-support.json) | 5 | 6 | 19 | 2 / 2 | [LockSupport.java L176](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/locks/LockSupport.java#L176) | 176 |
 | CountDownLatch 倒计时闸门 `count-down-latch` | 子 JVM 观测 | [1](recordings/count-down-latch.json) | 5 | 5 | 15 | 2 / 2 | [CountDownLatch.java L289](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/CountDownLatch.java#L289) | 289 |
