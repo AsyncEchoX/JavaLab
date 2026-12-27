@@ -31,6 +31,16 @@
 .actor-picker small {font-family:var(--font);font-weight:400}
 .aqs-actions .btn {flex:1;justify-content:center;min-width:max-content}
 .aqs-actions .btn:enabled {color:var(--accent);border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.aqs-stage {container-type:size}
+.aqs-stage .aqs-meta,.aqs-stage .aqs-controls,.aqs-stage .aqs-foot {flex:none}
+@container (max-height:465px) {
+  .aqs-center {padding:12px clamp(14px,4cqw,28px)}
+  .aqs-meta,.aqs-controls,.aqs-foot {padding-block:7px}
+  .aqs-lock {padding-block:7px;margin-bottom:7px}
+  .aqs-line {min-height:52px;margin-top:6px}
+  .aqs-waiter {gap:1px;padding:3px 9px}
+  .aqs-controls {gap:5px}
+}
 .cmp-center {width:min(95%,710px);margin:auto;display:grid;grid-template-columns:40% 25% 35%;align-items:center;padding:24px 6%}
 .cmp-actors {display:grid;gap:18px}
 .cmp-node {padding:13px 16px;display:grid;gap:8px}

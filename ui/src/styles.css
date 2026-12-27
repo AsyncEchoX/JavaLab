@@ -1,3 +1,6 @@
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after {transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}
 :root {
   color-scheme:light;
   --bg:#edf1f5;--panel:#fff;--surface:#f4f7fa;--sidebar:#f8fafc;--paper:#f9fbfd;--dot:#dce4eb;

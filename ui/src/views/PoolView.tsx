@@ -1,10 +1,79 @@
 import { ArrowDown, Check, CircleAlert, Cpu, Hourglass, Inbox, ListOrdered, Send, X } from 'lucide-react'
-import { useState } from 'react'
-import type { VisualProps } from '../types'
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { LabEvent, VisualProps } from '../types'
 import type { PoolViewData } from '../models/pool'
 import { time } from '../recording'
 
 const taskId=(n:number)=>'#'+String(n).padStart(2,'0')
+// A flight is tied to an observed operation. Never interpolate across missing frames
+// when the user drags the scrubber or a busy live session coalesces multiple events.
+function useTransfer(event:LabEvent,events:LabEvent[],index:number) {
+  const host=useRef<HTMLDivElement>(null)
+  const cursor=useRef(index)
+  useLayoutEffect(()=>{
+    const before=cursor.current
+    cursor.current=index
+    const root=host.current
+    if (!root||Math.abs(index-before)!==1||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+    const reverse=index<before
+    const step=Math.max(before,index)
+    const operation=events[step]
+    if(!operation)return
+    const id=(operation.view as PoolViewData)?.task
+    if(!id)return
+    const source=root.querySelector('.source-node')
+    const queue=root.querySelector('.queue-body')
+    const rejected=root.querySelector('.rejection-branch button')
+    const worker=Array.from(root.querySelectorAll<HTMLElement>('[data-worker]')).find(n=>n.dataset.worker===operation.actor)
+    const queued=()=>events.slice(0,step).some(e=>['enqueue','dequeue'].includes(e.kind)&&(e.view as PoolViewData)?.task===id)
+    let from:Element|null=source
+    let to:Element|null=null
+    let color='var(--accent)'
+    switch(operation.kind){
+      case 'enqueue':
+        to=root.querySelector('[data-queue-task="'+id+'"]')??queue
+        color='var(--blue)'
+        break
+      case 'start': case 'reuse':
+        from=queued()?queue:source
+        to=worker??null
+        break
+      case 'reject':
+        to=rejected
+        color='var(--red)'
+        break
+      case 'caller-runs':
+        from=rejected
+        to=source
+        color='var(--amber)'
+        break
+      case 'complete': case 'fail':
+        from=operation.actor==='main'?source:worker??null
+        to=root.querySelector('[data-finished="'+id+'"]')??root.querySelector('.finish-tray')
+        if(operation.kind==='fail')color='var(--red)'
+        break
+    }
+    if (!from||!to)return
+    const token=root.querySelector<HTMLElement>('.task-flight')
+    if(!token)return
+    const base=root.getBoundingClientRect()
+    const location=(element:Element)=>{
+      const r=element.getBoundingClientRect()
+      return 'translate('+(r.left+r.width/2-base.left)+'px, '+(r.top+r.height/2-base.top)+'px)'
+    }
+    token.textContent=taskId(id)
+    token.style.backgroundColor=color
+    const flight=token.animate([
+      {transform:location(from)+' scale(.75)',opacity:0},
+      {offset:.14,opacity:1},
+      {offset:.8,opacity:1},
+      {transform:location(to)+' scale(1)',opacity:0}
+    ],{duration:300,easing:'steps(9, end)',direction:reverse?'reverse':'normal'})
+    return ()=>flight.cancel()
+  },[event,events,index])
+  return host
+}
+
 function FlowArrow({active,red=false}:{active:boolean;red?:boolean}) {
   return <svg aria-hidden className={'flow-arrow '+(active?'flow-active ':'')+(red?'flow-red':'')} viewBox="0 0 68 30" preserveAspectRatio="none">
     <path d="M0 15H62" strokeDasharray="4 4" vectorEffect="non-scaling-stroke"/>
@@ -14,15 +83,16 @@ function FlowArrow({active,red=false}:{active:boolean;red?:boolean}) {
 
 export function PoolView({event,events,index,mode,seek}:VisualProps & {seek:(i:number)=>void}) {
   const [task,setTask]=useState<number|null>(null)
+  const root=useTransfer(event,events,index)
   const view=event.view as PoolViewData
   if(!view||!Array.isArray(view.workers)||!Array.isArray(view.queue))return <div className="stage-info">这一帧没有线程池快照</div>
   const {queue,workers,completed,rejected,dropped,failed}=view
   const {vars,kind}=event
   const cap=Number(vars.queueCapacity)
-  const focus=view.task??(Number(vars.submitted)||null)
+  const focus=view.callerTask??(Number(vars.submitted)||null)
   const rejecting=kind==='reject'||kind==='drop'
   const accepted=kind==='start'||kind==='reuse'||kind==='dequeue'
-  const status=(id:number)=>dropped.includes(id)?'已丢弃':failed.includes(id)?'异常结束':completed.includes(id)?'已完成':queue.includes(id)?'排队中':workers.some(w=>w.task===id)||view.callerTask===id?'执行中':rejected.includes(id)?'拒绝处理':'已提交'
+  const status=(id:number)=>id>Number(vars.submitted)?'尚未提交':dropped.includes(id)?'已丢弃':failed.includes(id)?'异常结束':completed.includes(id)?'已完成':queue.includes(id)?'排队中':workers.some(w=>w.task===id)||view.callerTask===id?'执行中':rejected.includes(id)?'拒绝处理':'已提交'
   const pick=(id:number)=>setTask(id===task?null:id)
   const metrics=[
     ['活跃线程',String(vars.active),' / '+vars.max,'green','正在执行任务的池内线程数 / maximumPoolSize'],
@@ -33,7 +103,8 @@ export function PoolView({event,events,index,mode,seek}:VisualProps & {seek:(i:n
     ['平均等待',Number(vars.avgWaitMs).toFixed(1),' ms','','从提交到执行入口，按已开始的任务统计'],
     ['吞吐量',Number(vars.throughput).toFixed(1),' /s','','完成任务数 ÷ 首次提交至当前或最后一次结算的秒数']
   ]
-  return <div className="pool-view" data-testid="pool-view">
+  return <div ref={root} className="pool-view" data-testid="pool-view">
+    <span className="task-flight" aria-hidden="true"/>
     <div className="pool-metrics">
       {metrics.map(([name,value,unit,tone,desc])=><div className={'metric '+tone} key={name} title={desc}>
         <div>{name}</div><strong>{value}<small>{unit}</small></strong>
@@ -64,7 +135,7 @@ export function PoolView({event,events,index,mode,seek}:VisualProps & {seek:(i:n
             Array.from({length:Math.min(4,cap)},(_,i)=>{
               const id=queue[i]
               const extra=i===3&&queue.length>4
-              return <button key={id?'id'+id:'slot'+i} disabled={!id} className={'queue-task '+(!id?'empty':'')+(id===focus?' current':'')}
+              return <button key={id?'id'+id:'slot'+i} disabled={!id} data-queue-task={id} className={'queue-task '+(!id?'empty':'')+(id===view.task?' current':'')}
                 onClick={()=>id&&pick(id)} title={extra?queue.slice(3).map(taskId).join(', '):'点击查看任务路径'}>
                 {id?<><Hourglass size={13}/><b>{taskId(id)}</b><span>{extra?'+'+(queue.length-4):i===0?'队首':'等待'}</span></>:<span>空闲槽位</span>}
               </button>
@@ -82,7 +153,7 @@ export function PoolView({event,events,index,mode,seek}:VisualProps & {seek:(i:n
               const start=w.task?events.slice(0,index+1).findLast(e=>(e.kind==='reuse'||e.kind==='start')&&(e.view as PoolViewData)?.task===w.task):undefined
               const elapsed=start?Math.max(0,event.atMs-start.atMs):0
               const percent=w.task&&start?Math.min(100,100*elapsed/Math.max(1,Number(vars.taskDuration))):0
-              return <button key={w.name} className={'worker-chip '+(w.task?'working ':'idle ')+(event.actor===w.name?'highlight':'')}
+              return <button key={w.name} data-worker={w.name} className={'worker-chip '+(w.task?'working ':'idle ')+(event.actor===w.name?'highlight':'')}
                 title={w.state+' · 已接手 '+w.uses+' 次'+(start?' · 已过 '+time(elapsed)+'，进度条按配置的耗时估算':'')}
                 disabled={!w.task} onClick={()=>w.task&&pick(w.task)}>
                 <span className="worker-led"/><b>{w.name}</b><span className="worker-tag">{w.task?taskId(w.task):'空闲'}</span>
@@ -103,7 +174,7 @@ export function PoolView({event,events,index,mode,seek}:VisualProps & {seek:(i:n
     </div>
     <div className="pool-outcome">
       <span><Check size={14}/>完成</span>
-      <div className="finish-tray">{completed.slice(-8).map(id=><button key={id} onClick={()=>pick(id)} className={failed.includes(id)?'red':''}>{taskId(id)}</button>)}
+      <div className="finish-tray">{completed.slice(-8).map(id=><button data-finished={id} key={id} onClick={()=>pick(id)} className={failed.includes(id)?'red':''}>{taskId(id)}</button>)}
         {!completed.length&&<small>等待任务结束</small>}{completed.length>8&&<small>共 {completed.length} 项</small>}</div>
       <span className="muted">{mode==='simulation'?'模型时钟':'线程采样'} · 点击任务追踪</span>
     </div>

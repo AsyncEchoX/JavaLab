@@ -13,7 +13,7 @@ const meanings:Record<string,[string,string,string]>={
   TERMINATED:['已终止','run() 已退出，不能再次 start()','neutral']
 }
 export function StateTag({state}:{state:string}) {
-  const description=meanings[state]
+  const description=Object.hasOwn(meanings,state)?meanings[state]:undefined
   return <span className={'state-pill '+(description?.[2]??'neutral')} title={description?.[0]}>{state}</span>
 }
 
@@ -33,10 +33,21 @@ function Aqs({event,mode,interact,chooseAqs,showJdk}:Props) {
   if(!s||!Array.isArray(s.queue)||!Array.isArray(s.condition))return <div className="stage-info">该帧缺少同步器快照</div>
   const teaching=mode==='simulation'&&s.phase
   const shared=s.mode==='shared'
-  const ref=s.refLine??({
-    'cas-failed':568,'enqueue':741,'cancel':822,'condition-wait':1559,signal:1506,'release':1058,
-    'shared-queue':741,'shared-acquire':707,'shared-release':1145,'acquire':709
-  } as Record<string,number>)[event.kind]??670
+  const operation:Record<string,[string,string,number]>={
+    init:['state','初始化',554],'shared-init':['state','设置初始许可',554],
+    acquire:shared?['tryAcquireShared','取得许可',707]:['tryAcquire','CAS(0, 1) 成功',709],
+    'cas-failed':['tryAcquire','CAS(0, 1) 失败',568],
+    'shared-failed':['tryAcquireShared','许可不足',707],
+    retry:[shared?'tryAcquireShared':'tryAcquire','重新检查条件',shared?707:709],
+    enqueue:['casTail','加入同步队列',741],'shared-queue':['casTail','排队等待许可',741],
+    cancel:['cancelAcquire','取消等待',822],park:['LockSupport.park','阻塞',754],
+    'condition-wait':['await','等待条件',1559],signal:['signal','通知并转移',1506],
+    resume:['await','重新获取后返回',709],
+    release:shared?['releaseShared','归还许可',1145]:['release','释放互斥器',1058],
+    'shared-acquire':['tryAcquireShared','取得许可',707],'shared-release':['releaseShared','归还许可',1145]
+  }
+  const [method,result,anchor]=Object.hasOwn(operation,event.kind)?operation[event.kind]:['AQS','观察同步状态',670]
+  const ref=teaching?s.refLine:anchor
   const actorState=(a:string)=>s.holders?.includes(a)?'已获取':s.condition.includes(a)?'条件等待':s.phase?.[a]?phaseNames[s.phase[a]]:'可竞争'
   return <div className="concurrent-stage dotted aqs-stage">
     <div className="aqs-meta">
@@ -48,8 +59,8 @@ function Aqs({event,mode,interact,chooseAqs,showJdk}:Props) {
         <div className="aqs-counter"><span>state</span><b key={s.state}>{s.state}</b></div>
         <div className="aqs-owner"><span>{shared?<KeyRound size={16}/>:<LockKeyhole size={15}/>}{shared?'共享模式 · 剩余许可':'独占模式 · 当前持有者'}</span>
           <b>{shared?(s.state+' / 2'+(s.holders?.length?' · '+s.holders.join('、')+' 持有':'')):(s.owner??'未持有')}</b></div>
-        <div className="aqs-compare"><code>{shared?'tryAcquireShared':'tryAcquire'}</code>
-          <span className={event.kind==='cas-failed'?'red':'green'}>{event.kind==='cas-failed'?'CAS 失败':event.kind==='cancel'?'取消等待':event.kind==='signal'?'通知并转移':event.kind==='park'?'park 阻塞':shared?'按许可数获取':'CAS(0, 1)'}</span>
+        <div className="aqs-compare"><code>{method}</code>
+          <span className={['cas-failed','shared-failed','cancel'].includes(event.kind)?'red':'green'}>{result}</span>
         </div>
       </div>
       <div className="aqs-line"><span>同步队列 <small>{s.queue.length}</small></span>
@@ -66,7 +77,7 @@ function Aqs({event,mode,interact,chooseAqs,showJdk}:Props) {
           <CornerDownRight size={17} className="ml-auto"/>
         </div>
       </div>}
-      {shared&&<div className="aqs-line"><span>许可分配</span><div className="node-track">{[1,2].map(n=><span className={'permit '+(s.state>=n?'free':'')} key={n}>{s.state>=n?'可用':'占用'}</span>)}<small>负数表示获取失败</small></div></div>}
+      {shared&&<div className="aqs-line"><span>许可分配</span><div className="node-track">{[1,2].map(n=><span className={'permit '+(s.state>=n?'free':'')} key={n}>{s.state>=n?'可用':'占用'}</span>)}<small>返回负数表示获取失败</small></div></div>}
     </div>
     {teaching?<div className="aqs-controls">
       <div className="row">
@@ -124,7 +135,7 @@ function States({event,events,index,seek}:Props) {
     <div className="state-path">
       {events.map((e,i)=>{
         const val=String(e.vars.state)
-        const [name,desc,tone]=meanings[val]??['','', 'neutral']
+        const [name,desc,tone]=Object.hasOwn(meanings,val)?meanings[val]:['未识别状态','', 'neutral']
         return <button className={'state-box '+tone+(index===i?' here':'')+(i>index?' future':'')} key={i} onClick={()=>seek(i)}>
           <span className="ordinal">{i+1}</span><div><b>{name}</b><code>{val}</code></div><small>{desc}</small>
           {i!==events.length-1&&<ArrowRight size={17}/>}
