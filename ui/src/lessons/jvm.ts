@@ -51,7 +51,7 @@ export const jvmLessons: Lesson[] = [
   },
   {
     id: 'bytecode', group: 'jvm', title: '字节码执行',
-    summary: '编译任意完整 Java 类，查看 javap 原文、局部变量表和整数指令推演。试着把 a 改成 6，预测 twice 的输入。',
+    summary: '编译一个完整 Java 类，查看 javap 原文、局部变量表和整数指令推演。在本机实测中把 a 改成 6，预测 twice 的输入。',
     reference: jvms('4.7.3', 'Code 属性'),
     resource: '源码限 16 KiB，优先从 static run() 推演，其次为 main(String[])。仅编译和反汇编，不加载用户类。模型限 240 步、16 层和每帧各 32 个槽。',
     source: `class BytecodeDemo { // 用同一个类容纳入口和辅助方法
@@ -268,11 +268,11 @@ class Areas { // 所有分配都在实验子 JVM 完成
     }
 }`,
     steps: [
-      operands(3, '写入初值，当前只有 total。', 'istore_0', { '0 · total': 0 }, []),
-      operands(5, '进入第一段作用域，写入 first。', 'istore_1', { '0 · total': 0, '1 · first': 4 }, []),
-      operands(6, '读取 first，更新 total。', 'iadd · istore_0', { '0 · total': 4, '1 · first': 4 }, []),
-      operands(9, '进入第二段作用域，同一槽号出现新的名字。', 'istore_1', { '0 · total': 4, '1 · second': 7 }, []),
-      operands(12, '两个作用域都已结束，返回累计值。', 'iload_0', { '0 · total': 11 }, [11]),
+      operands(3, '写入初值，当前只有 total。', 'istore_0', { total: 0 }, []),
+      operands(5, '进入第一段作用域，写入 first。', 'istore_1', { total: 0, first: 4 }, []),
+      operands(6, '更新 total，下一条指令不在 first 的调试范围内。', 'iadd · istore_0', { total: 4 }, []),
+      operands(9, '进入第二段作用域，同一槽号出现新的名字。', 'istore_1', { total: 4, second: 7 }, []),
+      operands(12, '两个作用域都已结束，准备返回累计值。', 'iload_0', { total: 11 }, [11]),
     ],
     conclusion: '槽号只在特定帧和特定范围内有意义。用 LocalVariableTable 的 [start, start + length) 判断名字是否有效，不能只读 Slot 一列。',
     questions: [
@@ -308,7 +308,7 @@ class Areas { // 所有分配都在实验子 JVM 完成
   },
   {
     id: 'method-call', group: 'jvm', title: '方法调用与返回',
-    summary: '计算 3² + 4²。重点观察第二次调用 square 时，第一次调用得到的 9 暂存在哪里。',
+    summary: '计算 3² + 4²。在回放的第二次 square 调用处暂停，点选调用链中的 addSquares，找出第一次调用得到的 9。',
     reference: jvms('2.6.4', '正常方法调用完成'), resource: modelResource,
     source: `class Calls { // 调用链 run → addSquares → square
     static int square(int x) { // 新帧通过槽 0 接收参数

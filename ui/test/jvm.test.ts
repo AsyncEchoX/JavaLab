@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import catalog from '../../catalog.json'
 import { jvmLessons } from '../src/lessons/jvm'
-import { collectorSteps, isJvmView, type CollectorView } from '../src/lessons/jvmModel'
+import { collectorSteps, isJvmView, pausedCaller, type BytecodeView, type CollectorView } from '../src/lessons/jvmModel'
 import type { LabEvent } from '../src/types'
 
 const load = (id: string): LabEvent[] =>
@@ -52,6 +52,36 @@ describe('JVM 教学案例与事件契约', () => {
       expect(events.at(-1)?.vars.result).toBe(result)
       expect(events.at(-1)?.actor).toBe('教学模型')
     }
+  })
+  it('从真实调用前记录还原暂停栈，不保留已转交实参，不改写回放', () => {
+    const views = load('method-call').map(event => event.view as BytecodeView)
+    const methods = views.find(v => v.program)!.program!.methods
+    const enterSecond = views.findIndex(v => v.state?.pc === -1 && v.state.calls.length === 3 && v.state.locals[0] === 4)
+    const history = views.slice(0, enterSecond + 1)
+    expect(history.at(-2)!.state!.stack).toEqual([9, 4])
+    const waiting = pausedCaller(history, methods, 1)
+    expect(waiting?.stack).toEqual([9])
+    expect(waiting?.locals).toEqual([3, 4])
+    expect(waiting?.pc).toBe(history.at(-2)!.state!.nextPc)
+    expect(pausedCaller(history, methods, 0)?.stack).toEqual([])
+    expect(pausedCaller(history, methods, 2)).toBeUndefined()
+    expect(pausedCaller(history.slice(-1), methods, 1)).toBeUndefined()
+    expect(pausedCaller(history, [], 1)).toBeUndefined()
+    expect(history.at(-2)!.state!.stack).toEqual([9, 4])
+    expect(pausedCaller(views, methods, 0)).toBeUndefined()
+  })
+  it('递归时以深度识别同方法的不同帧，参数不相符则拒绝推算', () => {
+    const method = { key: 'm', name: 'sum', descriptor: '(I)I', maxLocals: 1, maxStack: 2,
+      ops: [{ pc: 7, line: 4, text: 'invokestatic Demo.sum(I)I' }], table: [] }
+    const state = (n: number, calls: string[], enter = false): BytecodeView => ({ type: 'bytecode', state: {
+      method: 'm', pc: enter ? -1 : 6, nextPc: enter ? 0 : 7,
+      locals: [n], stack: enter ? [] : [n, n - 1], calls,
+    } })
+    const views = [state(3, ['m']), state(2, ['m', 'm'], true), state(2, ['m', 'm']), state(1, ['m', 'm', 'm'], true)]
+    expect(pausedCaller(views, [method], 0)?.stack).toEqual([3])
+    expect(pausedCaller(views, [method], 1)?.stack).toEqual([2])
+    views[3] = state(0, ['m', 'm', 'm'], true)
+    expect(pausedCaller(views, [method], 1)).toBeUndefined()
   })
   it('三种算法保留同一组可达对象，空间分布不同且快照互相独立', () => {
     for (const name of ['mark-sweep', 'copying', 'mark-compact'] as const) {

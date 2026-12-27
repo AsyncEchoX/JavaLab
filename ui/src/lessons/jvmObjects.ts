@@ -51,10 +51,10 @@ export function roots(field: boolean, local: boolean, cleared = false, queued = 
 function cycle(connected: boolean, cleared = false) {
   const role = cleared ? 'empty' : connected ? 'object' : 'candidate'
   return graph([
-    node('anchor', 'anchor', connected ? '指向 A' : 'null', connected ? 'root' : 'empty', 0, 0),
+    node('anchor', 'anchor', connected ? 'head → A' : 'head = null', 'root', 0, 0),
     node('a', '节点 A', cleared ? '弱引用已清除' : 'next → B', role, 1, 0),
     node('b', '节点 B', cleared ? '不再可达' : 'next → A', role, 2, 0),
-  ], [...(connected ? [edge('anchor', 'a', '引用')] : []),
+  ], [...(connected ? [edge('anchor', 'a', 'head')] : []),
     ...(cleared ? [] : [edge('a', 'b', 'next'), edge('b', 'a', 'next')])])
 }
 
@@ -188,14 +188,14 @@ class LayoutSample { // 不同类型与顺序有助于观察排列
     resource: gcResource,
     source: `import java.lang.ref.*; // 使用弱引用与通知队列
 class Cycle { // 两个节点互相连接
-    Cycle next; // 普通强引用字段
+    Cycle next; static class Root { Cycle head; } // 节点用 next 相连，入口用 head 保留第一个节点
     public static void main(String[] args) throws Exception { // 由当前帧提供唯一入口
-        Cycle anchor = new Cycle(); // 入口指向 A
-        anchor.next = new Cycle(); anchor.next.next = anchor; // A → B → A
+        Root anchor = new Root(); anchor.head = new Cycle(); // 入口指向 A
+        anchor.head.next = new Cycle(); anchor.head.next.next = anchor.head; // A → B → A
         var queue = new ReferenceQueue<Cycle>(); // 接收弱引用入队通知
-        var weak = new WeakReference<>(anchor, queue); // 观察 A，避免额外的强引用
+        var weak = new WeakReference<>(anchor.head, queue); // 观察 A，避免额外的强引用
         System.gc(); Reference.reachabilityFence(anchor); // 保证这次请求时入口仍可达
-        anchor = null; // 切断外部路径，内部环仍在
+        anchor.head = null; // 切断外部路径，内部环仍在
         System.gc(); System.out.println(queue.remove(200) == weak); // 等待有限时间，记录有没有取到通知
     }
 }`,
@@ -216,7 +216,7 @@ class Cycle { // 两个节点互相连接
     id: 'gc-roots', group: 'jvm', title: 'GC Roots',
     summary: '两条强引用路径先后消失。先猜清空静态字段后目标能否回收，再观察方法返回前后的弱引用与通知队列。',
     reference: { path: 'java/lang/ref/Reference.java', symbol: 'Reference.reachabilityFence', line: 622 },
-    resource: '以已加载类的静态字段和活动栈帧为例，连线由代码追踪。弱引用清除与队列通知单独观测，等待有上限。',
+    resource: '以仍可达的类的静态字段和活动栈帧为例，连线由代码追踪。示例等待一次 200 ms，实际子 JVM 最多分四次各等 50 ms。队列收到的是弱引用对象。',
     source: `import java.lang.ref.*; // 引入 Reference、WeakReference 和 ReferenceQueue
 class Roots { // 这个类的定义加载器在整个实验中保持可达
     static Object staticRoot; // 通过已加载类的静态字段保留一条强路径

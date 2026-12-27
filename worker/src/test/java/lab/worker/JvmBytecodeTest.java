@@ -61,6 +61,11 @@ class JvmBytecodeTest {
             "int x=4; return switch(x){case 2->0;case 3->1;case 4->2;default->7;}; | 2",
             "int x=2147483647; return x+1; | -2147483648",
             "int x=-15; return (x%4)*2; | -6",
+            "int x=7; int y=-3; return (x-y)/(y-x-1); | 0",
+            "int x=-23; int y=5; return x/y; | -4",
+            "int x=-2147483648; return x/-1; | -2147483648",
+            "int x=-1; return x >>> 63; | 1",
+            "int x=65535; return (char)x - (short)x; | 65536",
             "int x=65537; return (byte)(x&0xff); | 1",
             "int x=2; return (x << 3) ^ 2; | 18"
     })

@@ -46,6 +46,36 @@ export type BytecodeView = {
   state?: Registers
   note?: string
 }
+
+/**
+ * Recorded states belong to the active frame. A paused caller last appeared
+ * immediately before invokestatic. The teaching machine only enters same-class
+ * methods with one slot per int argument. Reconstruct the remainder of that
+ * operand stack without claiming a live JVM inspection or changing the trace.
+ * Depth starts at zero, from the outermost call, including recursive calls.
+ */
+export function pausedCaller(history: BytecodeView[], methods: Method[], depth: number): Registers | undefined {
+  const states = history.flatMap(view => view.state ? [view.state] : [])
+  const active = states.at(-1)
+  if (!active || depth < 0 || !Number.isInteger(depth) || depth >= active.calls.length - 1) return
+  for (let i = states.length - 2; i >= 0; i--) {
+    const caller = states[i]
+    if (caller.calls.length !== depth + 1) continue
+    const callee = states[i + 1]
+    if (callee.calls.length !== depth + 2 || callee.pc !== -1 || callee.calls[0] !== callee.method
+      || caller.calls[0] !== caller.method
+      || !caller.calls.every((key, n) => callee.calls[n + 1] === key)
+      || !callee.calls.every((key, n) => active.calls[active.calls.length - callee.calls.length + n] === key)) return
+    const op = methods.find(m => m.key === caller.method)?.ops.find(o => o.pc === caller.nextPc)
+    const descriptor = methods.find(m => m.key === callee.method)?.descriptor
+    const args = /^\((I*)\)/.exec(descriptor ?? '')?.[1].length
+    if (!op?.text.startsWith('invokestatic ') || args === undefined || args > caller.stack.length) return
+    const remaining = caller.stack.length - args
+    if (!caller.stack.slice(remaining).every((v, n) => typeof v === 'number' && callee.locals[n] === v)) return
+    return { ...caller, stack: caller.stack.slice(0, remaining), pc: caller.nextPc, nextPc: -1 }
+  }
+}
+
 export type TeachingFrame = {
   type: 'operands'
   instruction: string

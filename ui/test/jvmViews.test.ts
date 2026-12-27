@@ -42,6 +42,9 @@ describe('JVM 实验画面', () => {
     expect(display('gc-roots', root, 0)).not.toContain('独立假设')
     expect(display('gc-roots', root, 0, 'simulation')).toContain('独立假设')
     expect(display('gc-roots', root, 3)).toContain('强路径 0')
+    const model = modelRun(jvmLessons.find(x => x.id === 'gc-roots')!).events
+    expect(display('gc-roots', model, model.length - 1, 'simulation')).toContain('取出的是弱引用对象')
+    expect(display('reference-types', recording('reference-types'), 0)).toContain('均由 owners 数组强持有')
   })
   it('反汇编与模型结果分开显示，跨方法的调用指令仍可跳转', () => {
     const events = recording('bytecode')
@@ -53,6 +56,16 @@ describe('JVM 实验画面', () => {
     expect(html).toContain('invokestatic BytecodeDemo.twice(I)I · 跳到该操作后的记录')
     expect(display('bytecode', events, 13)).toContain('切换活动帧')
     expect(display('bytecode', events, events.length - 1)).toContain('推演返回 14')
+  })
+  it('复用槽位时明确标记调试范围外的旧值，嵌套调用者可查看', () => {
+    const locals = recording('locals')
+    expect(display('locals', locals, 7)).toContain('first')
+    expect(display('locals', locals, 11)).toContain('范围外')
+    expect(display('locals', locals, 11)).toContain('旧值')
+    expect(display('locals', locals, 13)).toContain('second')
+    const calls = display('method-call', recording('method-call'), 14)
+    expect(calls).toContain('第 2 层 addSquares，等待返回')
+    expect(calls).toContain('第 3 层 square，活动帧')
   })
   it('JFR 表使用实际窗口，过滤模型和无效导入，不注入未转义的标记', () => {
     const table = (events: LabEvent[]) => renderToStaticMarkup(createElement(JfrTable, { events }))

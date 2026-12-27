@@ -11,7 +11,7 @@
 
 [栈采集](../worker/src/main/java/lab/worker/JvmStack.java) 通过 [StackWalker.walk](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/lang/StackWalker.java#L577) 获取方法和执行位置。参数值由实验代码单独记录。画面中的 BCI 是带观测代码的方法内字节码偏移，源码行高亮对应精简教学示例。栈深指当前调用链中的示例方法数，不能用来推算栈已用字节数。
 
-[根路径实验](../worker/src/main/java/lab/worker/JvmObjects.java) 跟踪示例中的赋值关系。静态字段这一节点简写了经由可达类及其加载器到字段的路径。图中没有枚举整个 JVM 的根集。[Reference.reachabilityFence](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/lang/ref/Reference.java#L622) 保证方法内的局部引用在指定位置前保持强可达。弱引用是否清除由 `refersTo(null)` 检查。方法返回后最多请求四次 GC，每次调用 `ReferenceQueue.remove(50)` 等待通知。清除之后入队可能稍有延迟，未等到通知也保留观察结果。两种信号都不能证明对象占用的字节何时被再次分配。
+[根路径实验](../worker/src/main/java/lab/worker/JvmObjects.java) 跟踪示例中的赋值关系。静态字段这一节点简写了经由可达类及其加载器到字段的路径。图中没有枚举整个 JVM 的根集。[Reference.reachabilityFence](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/lang/ref/Reference.java#L622) 保证方法内的局部引用在指定位置前保持强可达。弱引用是否清除由 `refersTo(null)` 检查。同一事件的日志、变量和图共享这次检查结果。方法返回后最多请求四次 GC，每次调用 `ReferenceQueue.remove(50)` 等待通知。清除之后入队可能稍有延迟，未等到通知也保留观察结果。两种信号都不能证明对象占用的字节何时被再次分配。
 
 ## 读懂自己的字节码
 
@@ -30,8 +30,8 @@ class Example {
 }
 ```
 
-- 「执行推演」高亮刚处理的指令，箭头指向下一条。点击有记录的指令跳转，循环里再次点击可找下次到达的位置。选择「跟随调用」观察第一次返回的 9 如何参与最后的加法，最后推演得到 25。
-- 「局部变量表」展示 `javac -g` 产生的调试信息。表中有效范围按字节码偏移计，含起点、不含终点。不同源码变量可在不重叠的范围复用同一槽。值由教学模型计算。
+- 「执行推演」高亮刚处理的指令，箭头指向下一条。点击有记录的指令跳转，循环里再次点击可找下次到达的位置。在第二次进入 `square` 时，点上方调用链中的 `run`，查看暂停帧。调用前栈中有 9、4，实参 4 已交给 `square`，留下的 9 等待与 16 相加。暂停帧由模型的调用前记录和参数描述符推得。
+- 「局部变量表」展示 `javac -g` 产生的调试信息。表中有效范围按字节码偏移计，含起点、不含终点。不同源码变量可在不重叠的范围复用同一槽。值由教学模型计算。槽值划线表示该槽已离开先前变量的调试范围，模型仍保存上次写入的值。
 - 「javap 原文」保留 `javap -c -l -p -s -v` 的输出，隐藏临时文件路径，长内容显示截断标记。ASM 读取真实指令的 BCI，推演列表可能归一化宽指令的助记符或缩短长名称。核对原始常量池和字节码编码请看反汇编页。
 
 [编译器](../worker/src/main/java/lab/worker/JvmCompiler.java) 在子 JVM 内调用 JDK 编译工具，指定 `--release 21 -g -proc:none -implicit:none`，清空应用类路径与源路径。学生源码只参与编译、反汇编和有界推演。示例类不进入定义加载器，模型跳过类初始化和外部调用。[真实运行和类加载专题](../worker/src/main/java/lab/worker/JvmLoading.java) 仅加载内置固定类，例如 `HelloLab.run()` 的实测返回值为 42。
@@ -61,13 +61,15 @@ class Example {
 | 运行时数据区、内存泄漏、分代回收、G1 | `memory` 显示按顺序读取的 MXBean 快照。静态缓存最多保留 8 MiB 数组载荷。分代和 G1 各分 10 批累计分配 45 MiB 数组载荷，每批只长期保留 96 KiB。内存池的增减不能定位单个对象。 |
 | 标记清除、复制、标记整理 | [算法模型](../ui/src/lessons/jvmModel.ts) 使用 8 个等长槽。可对照 [Serial 标记](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/hotspot/share/gc/serial/markSweep.cpp#L187)、[Serial 复制](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/hotspot/share/gc/serial/defNewGeneration.cpp#L921) 和 [G1 Full GC](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/hotspot/share/gc/g1/g1FullCollector.cpp#L204) 的相关阶段。这些链接分别对应不同收集器及阶段，简化模型省略具体堆布局、并发屏障和转发表。 |
 | OOM、StackOverflowError | 只在有工作进程标志的隔离 JVM 内触发。OOM 使用 32 MiB 堆，额外拒绝堆上限超过 48 MiB 的调用。最多尝试 256 个 256 KiB 数组，先逐项释放引用再序列化结果。递归示例使用 512 KiB 栈、十万层硬上限。若先达到上限就记录实际停止原因。 |
-| JIT | `jit-warmup` 按 8 组共 400,000 次调用预热 `hot`，累计编译时间覆盖整个进程。是否实际记录到目标编译要看 `jdk.Compilation`。 |
+| JIT | `jit-warmup` 按 8 组共 400,000 次调用预热 `hot`，累计编译时间覆盖整个进程。`jdk.Compilation` 报告编译尝试，旧版回放可能未记录成功标记。 |
 
 ## 监控与再现
 
 [定时采集](../worker/src/main/java/lab/worker/Telemetry.java) 在开始、结束和运行期间以约 200 ms 的固定延迟记录堆、非堆、平台线程、类加载及 GC 计数。平台线程数会含采集线程，无法由此数出虚拟线程。线程上限 4 指实验工作线程。JVM 自身线程和诊断线程另计。每次实验最多 15 秒，默认最大堆 128 MiB，单次输出总限 8 MiB、每行 256 KiB、实验事件最多 1,500 条。堆上限不等于进程的全量内存。
 
-[诊断实现](../worker/src/main/java/lab/worker/JvmDiagnostics.java) 在 G1 和 JIT 专题创建 JFR 录制，配置 8 MiB 录制上限，完成后读取事件并清理临时文件。G1 关注 `jdk.GarbageCollection`、`jdk.GCHeapSummary`、`jdk.G1HeapSummary`、`jdk.G1GarbageCollection` 和 `jdk.GCPhasePause`。JIT 关注 `jdk.Compilation`。最后一条 `jfr` 事件内含 UTC 开始时间、毫秒时长和详情。匹配总数与实际展示数分别记录，最多保留 100 行详情，优先保留目标方法，再按时间排序。可搜索 `JvmDiagnostics.hot` 或 GC 编号。
+[诊断实现](../worker/src/main/java/lab/worker/JvmDiagnostics.java) 在 G1 和 JIT 专题创建 JFR 录制，配置 8 MiB 录制上限，完成后读取事件并清理临时文件。G1 关注 `jdk.GarbageCollection`、`jdk.GCHeapSummary`、`jdk.G1HeapSummary`、`jdk.G1GarbageCollection` 和 `jdk.GCPhasePause`。JIT 关注 `jdk.Compilation`。最后一条 `jfr` 事件内含 UTC 开始时间、毫秒时长和详情。匹配总数与实际展示数分别记录，最多保留 100 行详情。新的 G1 录制优先保留开始时间最近的事件。选择「GC 编号」可精确对照同一轮的各类记录，截断时仍可能缺少部分阶段。新的 JIT 录制优先保留目标方法的记录，再按时间排序。
+
+在 JIT 的事件表中搜索 `JvmDiagnostics.hot` 可核对编译器、级别和结果。OpenJDK 21 的 [JFR 元数据](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/hotspot/share/jfr/metadata/metadata.xml#L600) 明确将 `jdk.Compilation` 定义为编译尝试，成功标记的字段拼作 `succeded`。云端也可用 `jfr metadata --events jdk.Compilation` 确认实际字段。旧记录若未保存该标记，界面只统计尝试次数，不会用编译器名称或生成代码大小猜测成败。
 
 回放保存应用记录的事件、样本、诊断文本和 GC 日志。JFR 页展示已筛选的事件详情，压缩包不保留完整二进制 JFR 文件。[启动器](../server/src/main/java/lab/server/ExperimentRunner.java) 对 G1、JIT、运行时数据区和内存泄漏尝试调用 `jcmd GC.heap_info`，进程提前退出或附加受限时会缺少堆快照。关联数据时需区分实验相对时间、GC 日志中的 JVM 启动时长与 JFR 的 UTC 时间。
 
@@ -82,7 +84,7 @@ npm test -- --run test/jvm.test.ts test/jvmViews.test.ts
 node scripts/verify-lessons.mjs --group jvm
 ```
 
-- 本轮 Linux x64、Eclipse Adoptium 21.0.13.1+2-LTS 上，JVM 专项 37 项 JUnit 与 11 项前端测试通过。课件核验通过 25 份 Java 示例编译、22 份真实回放、209 个录制事件、130 步模拟，匹配运行时 `src.zip` 中 11 处声明。
+- 本轮 Linux x64、Eclipse Adoptium 21.0.13.1+2-LTS 上，JVM 专项 44 项 JUnit 与 15 项前端测试通过。课件核验通过 25 份 Java 示例编译、22 份真实回放、209 个录制事件、130 步模拟，匹配运行时 `src.zip` 中 11 处声明。
 - 另用正式 `WorkerMain` 在独立、限堆、限时的子 JVM 逐项运行 22 个专题，检查最终事件计数。一次独立复测中，G1 匹配 62 条 JFR 事件，JIT 匹配 139 条，其中 2 条为目标方法，递归末次进入深度为 6,840。另做 20 次连续 OOM 复测，均收到 `oom-recovered`。这些复测数据与随包回放分开。
-- 云端无头 Chromium 在 630×380、400×270、850×520 三种面板尺寸分别检查 339 个回放或模拟画面，并验证 BCI 跳转、局部变量表、栈帧预测、根路径撤销和 JFR 搜索。未观察到水平溢出，较矮面板允许纵向滚动。
+- 云端无头 Chromium 在 630×380、400×270、850×520 三种面板尺寸分别检查 339 个回放或模拟画面，并验证 BCI 跳转、槽位复用、暂停帧推演、栈帧预测、根路径撤销、JFR 编号筛选和跨专题筛选重置。未观察到水平溢出，较矮面板允许纵向滚动。
 - 源码讲解使用 OpenJDK `jdk-21+35` GA 与 JVMS 21。实际录制和安装包可采用不同更新版本，请查看具体运行记录。Linux 与 Windows 的栈保护页、编译时机、内存分配和诊断工具附加条件都可能不同。上面的 Linux 测量值不作为 Windows 验收阈值。Windows 启动和打包结果见[总测试报告](../TEST_REPORT.md)。

@@ -38,7 +38,7 @@ class JvmLabTest {
         }
     }
 
-    private JsonNode fork(String id) throws Exception {
+    private JsonNode fork(String id, String... fixedFlags) throws Exception {
         var paths = new LinkedHashSet<String>();
         for (Class<?> type : List.of(Probe.class, JvmLab.class, ObjectMapper.class, JsonFactory.class, JsonProperty.class,
                 ClassReader.class, ClassNode.class, ClassLayout.class)) {
@@ -50,6 +50,7 @@ class JvmLabTest {
                 "-XX:ActiveProcessorCount=4", "-XX:+UseG1GC", "-Xms16m", id.equals("oom") ? "-Xmx32m" : "-Xmx128m",
                 "-Djava.io.tmpdir=.", "-Dfile.encoding=UTF-8", "-XX:MaxMetaspaceSize=96m"));
         if (id.equals("stack-overflow")) command.add("-Xss512k");
+        command.addAll(List.of(fixedFlags));
         command.addAll(List.of("-cp", String.join(File.pathSeparator, paths), Probe.class.getName(), id));
         var log = dir.resolve("child.log");
         Process child = new ProcessBuilder(command).directory(dir.toFile()).redirectErrorStream(true)
@@ -195,6 +196,22 @@ class JvmLabTest {
                 assertEquals("强可达", end.at("/vars/强引用").asText());
             }
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"gc-roots", "reachability"})
+    void referenceObservationIsConsistentWhenExplicitGcIsDisabled(String id) throws Exception {
+        var data = fork(id, "-XX:+DisableExplicitGC");
+        var end = data.get(data.size() - 1);
+        boolean cleared = end.at("/vars/weakCleared").booleanValue();
+        boolean dequeued = end.at("/vars/dequeued").booleanValue();
+        if (dequeued) assertTrue(cleared);
+        // Disabling System.gc does not preclude a natural collection. The observable
+        // guarantee is agreement between the displayed result and the observation.
+        String detail = end.path("message").textValue();
+        if (!cleared) assertTrue(detail.contains("未观测到"));
+        if (cleared && !dequeued) assertTrue(detail.contains("通知"));
+        assertFalse(data.get(1).at("/vars/weakCleared").asBoolean());
     }
 
     @ParameterizedTest

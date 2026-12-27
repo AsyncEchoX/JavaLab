@@ -120,10 +120,13 @@ final class JvmObjects {
 
     private static final class Link { Link next; }
     private static final class Anchor { Link head; }
+    // The collector can clear a reference between two reads. One observation supplies
+    // the event text, graph and all scalar values at a given point in the trace.
+    private record WeakState(boolean cleared, boolean dequeued) {}
     private record Observer(WeakReference<Object> ref, ReferenceQueue<Object> queue) {
         Observer(Object target) { this(target, new ReferenceQueue<>()); }
         private Observer(Object target, ReferenceQueue<Object> queue) { this(new WeakReference<>(target, queue), queue); }
-        boolean cleared() { return ref.refersTo(null); }
+        WeakState sample(boolean dequeued) { return new WeakState(ref.refersTo(null), dequeued); }
     }
 
     private static Observer connect(Anchor anchor) {
@@ -138,20 +141,20 @@ final class JvmObjects {
     static void cycle(Trace t) throws InterruptedException {
         var anchor = new Anchor();
         var observer = connect(anchor);
-        cycleFrame(t, true, observer, false, 8, "强引用从 anchor 进入 A，A、B 相互引用");
+        cycleFrame(t, true, observer.sample(false), 8, "强引用从 anchor 进入 A，A、B 相互引用");
         System.gc();
-        cycleFrame(t, true, observer, false, 9, "请求 GC 时仍保留入口，检查 A 的弱引用");
+        cycleFrame(t, true, observer.sample(false), 9, "请求 GC 时仍保留入口，检查 A 的弱引用");
         Reference.reachabilityFence(anchor);
         anchor.head = null;
-        cycleFrame(t, false, observer, false, 10, "切断外部强引用，内部环仍不提供到根的路径");
-        boolean queued = tryCollection(observer);
-        cycleFrame(t, false, observer, queued, 11, queued ? "A 的弱引用已出队，环不能单独保活对象"
-                : observer.cleared() ? "已观测到 A 的弱引用清除，队列通知可能稍后到达" : "本轮尚未观测到 A 的弱引用被清除");
+        cycleFrame(t, false, observer.sample(false), 10, "切断外部强引用，内部环仍不提供到根的路径");
+        WeakState state = tryCollection(observer);
+        cycleFrame(t, false, state, 11, state.dequeued() ? "A 的弱引用已出队，环不能单独保活对象"
+                : state.cleared() ? "已观测到 A 的弱引用清除，队列通知可能稍后到达" : "本轮尚未观测到 A 的弱引用被清除");
     }
 
-    private static void cycleFrame(Trace t, boolean connected, Observer observer, boolean queued,
+    private static void cycleFrame(Trace t, boolean connected, WeakState state,
                                    int line, String message) {
-        boolean cleared = observer.cleared();
+        boolean cleared = state.cleared(), queued = state.dequeued();
         var edges = new ArrayList<Edge>();
         if (connected) edges.add(new Edge("anchor", "a", "strong", "head"));
         if (!cleared) {
@@ -165,13 +168,13 @@ final class JvmObjects {
                         new Node("b", "节点 B", cleared ? "未单独监测" : "next → A", role, 2, 0)), edges);
     }
 
-    private static boolean tryCollection(Observer observer) throws InterruptedException {
+    private static WeakState tryCollection(Observer observer) throws InterruptedException {
         // System.gc is a request. Lack of an enqueue signal is a valid result, not a failure.
         for (int i = 0; i < 4; i++) {
             System.gc();
-            if (observer.queue.remove(50) == observer.ref) return true;
+            if (observer.queue.remove(50) == observer.ref) return observer.sample(true);
         }
-        return false;
+        return observer.sample(false);
     }
 
     private static Object staticRoot;
@@ -179,10 +182,10 @@ final class JvmObjects {
     static void roots(Trace t) throws InterruptedException {
         try {
             var observer = keepLocal(t);
-            rootFrame(t, observer, false, false, 13, "辅助方法已返回，实验代码中只保留弱引用观察者");
-            boolean queued = tryCollection(observer);
-            rootFrame(t, observer, false, queued, 14, queued ? "观察到弱引用入队并取出，目标的弱引用已被清除"
-                    : observer.cleared() ? "观察到弱引用已清除，尚未取到队列通知" : "本次等待内未观测到清除，不推定已回收");
+            rootFrame(t, observer.sample(false), false, 13, "辅助方法已返回，实验代码中只保留弱引用观察者");
+            WeakState state = tryCollection(observer);
+            rootFrame(t, state, false, 14, state.dequeued() ? "观察到弱引用入队并取出，目标的弱引用已被清除"
+                    : state.cleared() ? "观察到弱引用已清除，尚未取到队列通知" : "本次等待内未观测到清除，不推定已回收");
         } finally {
             staticRoot = null;
         }
@@ -192,18 +195,18 @@ final class JvmObjects {
         Object local = new Object();
         staticRoot = local;
         var observer = new Observer(local);
-        rootFrame(t, observer, true, false, 6, "静态字段与当前活动栈帧的局部变量同时持有目标");
+        rootFrame(t, observer.sample(false), true, 6, "静态字段与当前活动栈帧的局部变量同时持有目标");
         staticRoot = null;
-        rootFrame(t, observer, true, false, 7, "静态字段置空，局部变量的强引用仍存在");
+        rootFrame(t, observer.sample(false), true, 7, "静态字段置空，局部变量的强引用仍存在");
         System.gc();
-        rootFrame(t, observer, true, false, 8, "请求 GC 后检查弱引用，reachabilityFence 保持 local 到下一个观测点");
+        rootFrame(t, observer.sample(false), true, 8, "请求 GC 后检查弱引用，reachabilityFence 保持 local 到下一个观测点");
         Reference.reachabilityFence(local);
         return observer;
     }
 
-    private static void rootFrame(Trace t, Observer observer, boolean local, boolean queued, int line, String message) {
+    private static void rootFrame(Trace t, WeakState state, boolean local, int line, String message) {
         boolean field = staticRoot != null;
-        boolean cleared = observer.cleared();
+        boolean cleared = state.cleared(), queued = state.dequeued();
         boolean reachable = field || local;
         var nodes = List.of(
                 new Node("static", "静态字段", field ? "staticRoot" : "null", field ? "root" : "empty", 0, 0),

@@ -1,25 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownToLine, ChevronRight, CircleAlert, FileCode2, Layers3 } from 'lucide-react'
-import { isJvmView, type BytecodeView, type Method, type Registers, type Slot, type TeachingFrame } from '../lessons/jvmModel'
+import { isJvmView, pausedCaller, type BytecodeView, type Method, type Registers, type Slot, type TeachingFrame } from '../lessons/jvmModel'
 import type { LabEvent } from '../types'
 
 function slots(method: Method | undefined, state: Registers) {
   const pc = state.nextPc >= 0 ? state.nextPc : state.pc
   return state.locals.map((value, i) => {
     const name = method?.table.find(l => l.slot === i && l.start <= pc && pc < l.end)?.name
-    return { name: name ?? '槽 ' + i, value }
+    const expired = !name && value !== null && method?.table.some(l => l.slot === i && l.end <= pc)
+    return { name: name ?? (expired ? '范围外' : value === null ? '未写入' : '无调试名'), value, expired }
   })
 }
 
 function Values({ locals, stack }: {
-  locals: { name: string; value: Slot }[]; stack: Slot[]
+  locals: { name: string; value: Slot; expired?: boolean }[]; stack: Slot[]
 }) {
   return <div className="jv-registers">
     <div className="jv-reg-box">
       <div className="jv-reg-title">局部变量槽 <code>{locals.length}</code></div>
       {locals.length === 0 && <small>没有局部槽</small>}
-      {locals.map(({ name, value }, i) => <div key={i} className="jv-slot">
-        <span>{i}</span><code title={name}>{name}</code><b title={String(value ?? '未写入')}>{value ?? '—'}</b>
+      {locals.map(({ name, value, expired }, i) => <div key={i} className="jv-slot">
+        <span>{i}</span><code title={name}>{name}</code>
+        {expired ? <s title="变量已离开调试范围。划线值是模型中上次写入的旧值。">{value}</s>
+          : <b title={String(value ?? '未写入')}>{value ?? '—'}</b>}
       </div>)}
     </div>
     <div className="jv-reg-box">
@@ -33,11 +36,17 @@ function Values({ locals, stack }: {
   </div>
 }
 
-function Calls({ calls }: { calls: string[] }) {
+function Calls({ calls, selected, choose }: { calls: string[]; selected?: number; choose?: (depth: number) => void }) {
   return <div className="jv-calls">
     <Layers3 size={14} aria-hidden/>
     {calls.length === 0 && <span>调用已返回 · 保留退出前的槽位</span>}
-    {calls.map((name, i) => <span key={i}>{i > 0 && <ChevronRight size={12} aria-hidden/>}<code>{name}</code></span>)}
+    {calls.map((name, i) => <span key={i}>
+      {i > 0 && <ChevronRight size={12} aria-hidden/>}
+      {choose && calls.length > 1 ? <button type="button" aria-pressed={i === selected}
+        aria-label={'第 ' + (i + 1) + ' 层 ' + name + (i === calls.length - 1 ? '，活动帧' : '，等待返回')}
+        title={i === calls.length - 1 ? '跟随活动帧' : '查看这个调用者保留的槽和栈'}
+        onClick={() => choose(i)}><code>{name}</code></button> : <code>{name}</code>}
+    </span>)}
   </div>
 }
 
@@ -130,14 +139,19 @@ export function BytecodeDiagram({ view, event, events, index, seek }: {
 }) {
   const [tab, setTab] = useState<Tab>('trace')
   const [fixed, setFixed] = useState('')
+  const [selection, pick] = useState<{ event: LabEvent; depth: number }>()
   const history = events.slice(0, index + 1).map(e => e.view).filter(isCode)
   const program = history.find(v => v.program)?.program
   const raw = history.find(v => v.javap)?.javap
   const state = history.findLast(v => v.state)?.state
   const methods = program?.methods ?? []
   const active = state?.method || program?.entry
-  const method = methods.find(m => m.key === (fixed || active)) ?? methods[0]
-  const focus = method && method.key === state?.method ? state : undefined
+  const chain = [...(state?.calls ?? [])].reverse()
+  const depth = event === selection?.event ? selection.depth : fixed ? chain.lastIndexOf(fixed) : chain.length - 1
+  const selected = event === selection?.event ? chain[depth] : fixed
+  const method = methods.find(m => m.key === (selected || active)) ?? methods[0]
+  const paused = depth >= 0 && depth < chain.length - 1
+  const focus = paused ? pausedCaller(history, methods, depth) : method && method.key === state?.method ? state : undefined
   const shown = method ? tab : 'raw'
   const result = event.vars.result
   if (view.diagnostics) return <>
@@ -163,12 +177,13 @@ export function BytecodeDiagram({ view, event, events, index, seek }: {
           <button type="button" key={id} aria-pressed={shown === id} disabled={id === 'raw' ? !raw : !method}
             onClick={() => setTab(id)}>{label}</button>)}
       </div>
-      <span className={shown === 'trace' ? 'jv-model' : ''}>{shown === 'trace' ? '教学模型' : '编译器输出'}</span>
+      <span className={shown === 'raw' ? '' : 'jv-model'}>
+        {shown === 'trace' ? '教学模型' : shown === 'table' ? '调试表 · 模型值' : '编译器输出'}</span>
     </div>
     {view.note && <div className="jv-stop"><CircleAlert size={14}/>{view.note}</div>}
     {shown === 'raw' ? <pre className="jv-disassembly">{raw}</pre> : method && <>
       <div className="jv-method">
-        <select aria-label="查看方法" onChange={e => setFixed(e.target.value)} value={fixed}>
+        <select aria-label="查看方法" onChange={e => { pick(undefined); setFixed(e.target.value) }} value={selected}>
           <option value="">跟随调用 · {methods.find(m => m.key === active)?.name ?? method.name}</option>
           {methods.map((m, i) => <option value={m.key} key={i}>{m.name}{m.descriptor}</option>)}
         </select>
@@ -177,18 +192,21 @@ export function BytecodeDiagram({ view, event, events, index, seek }: {
         </code>
       </div>
       {shown === 'table' ? <Table method={method} state={focus}/> : <>
-        {state && <Calls calls={[...state.calls].reverse().map(key => methods.find(m => m.key === key)?.name ?? key)}/>}
+        {state && <Calls calls={chain.map(key => methods.find(m => m.key === key)?.name ?? key)} selected={depth}
+          choose={n => { setFixed(''); pick(n === chain.length - 1 ? undefined : { event, depth: n }) }}/>}
         <div className="jv-byte-grid">
           <Instructions {...{ method, state: focus, events, index, seek }}/>
           {focus ? <Values locals={slots(method, focus)} stack={focus.stack}/> :
-            <p className="jv-note">{fixed ? '该方法当前没有活动的推演帧。切换到跟随调用可查看栈与槽值。'
+            <p className="jv-note">{paused ? '记录中缺少可核对的调用前状态，无法推算暂停帧。'
+              : fixed ? '该方法当前没有活动的推演帧。切换到跟随调用可查看栈与槽值。'
               : '这里只读取 class 文件结构。进入模型事件后显示推演值。'}</p>}
         </div>
         <div className="jv-readout">
           {result !== undefined && <strong>推演返回 {String(result)}</strong>}
-          {event.vars['模拟打印'] !== undefined && <code>模拟打印 {event.vars['模拟打印']}</code>}
-          <span>{state && state.pc < 0 && event.kind === 'model-step' ? '已切换活动帧。' : '高亮为已执行指令。'}
-            → 指向下一条。{seek ? '点选有记录的行跳转。' : ''}</span>
+          {event.vars['模拟打印'] !== undefined && <code>最近模拟打印 {event.vars['模拟打印']}</code>}
+          {paused ? <span>调用者暂停。按推演记录移走实参，保留其余操作数，等待返回。</span> : <span>
+            {state && state.pc < 0 && event.kind === 'model-step' ? '已切换活动帧。' : '高亮为已执行指令。'}
+            → 指向下一条。{chain.length > 1 ? '点选上方调用链查看暂停帧。' : seek ? '点选有记录的行跳转。' : ''}</span>}
         </div>
       </>}
     </>}

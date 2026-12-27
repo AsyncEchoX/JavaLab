@@ -160,6 +160,7 @@
 .jv-legend span { gap: 5px; }
 .jv-legend i { width: 19px; border-top: 2px solid var(--accent); }
 .jv-legend .jv-dash { border-top: 2px dashed var(--blue); }
+.jv-legend .jv-notification { border-top: 2px dashed var(--amber); }
 .jv-graph-area {
   display: grid;
   place-items: center;
@@ -277,7 +278,10 @@
 .jv-method select { width: min(55%, 260px); font-size: .94em; text-overflow: ellipsis; }
 .jv-method code { color: var(--muted); font-size: .9em; }
 .jv-calls, .jv-calls span { gap: 5px; color: var(--muted); overflow-wrap: anywhere; }
-.jv-calls span:last-child code { font-weight: 600; color: var(--accent); }
+.jv-calls span:last-child > code { font-weight: 600; color: var(--accent); }
+.jv-calls span button { padding: 1px 5px; border-radius: 4px; }
+.jv-calls button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--soft); }
+.jv-calls button code { font-weight: 600; }
 .jv-pane:has(.jv-byte-grid) { height: 100%; gap: 8px; }
 .jv-pane:has(.jv-byte-grid) > * { flex-shrink: 0; }
 .jv-byte-grid {
@@ -330,6 +334,7 @@
 .jv-slot span, .jv-value span { color: var(--muted); font: .94em var(--mono); }
 .jv-slot code { margin-right: auto; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 .jv-slot b, .jv-value code { font-family: var(--mono); overflow-wrap: anywhere; max-width: 70%; color: var(--accent); }
+.jv-slot s { font-family: var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .jv-op-stack { display: flex; flex-direction: column-reverse; gap: 3px; }
 .jv-value { background: var(--soft); }
 .jv-vacant { justify-content: center; background: transparent; color: var(--muted); border: 1px dashed var(--jv-border); }

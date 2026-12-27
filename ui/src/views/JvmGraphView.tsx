@@ -171,7 +171,9 @@ function GraphScene({ view: source, lesson, mode, event }: VisualProps & { view:
       <b><GitFork size={15}/>{rootMap ? '根路径追踪' : '对象与引用'}</b>
       <span>{whatIf ? '假设分支 · 回收前' : mode === 'simulation' ? '教学模型' : '按代码关系绘图'}</span>
     </div>
-    <div className="jv-legend"><span><i/>强引用</span><span><i className="jv-dash"/>非强引用</span>
+    <div className="jv-legend"><span><i/>强引用</span>
+      {(rootMap || strengthMap) && <span><i className="jv-dash"/>{rootMap ? '弱引用' : '非强引用'}</span>}
+      {view.edges.some(e => e.kind === 'queue') && <span><i className="jv-notification"/>入队记录</span>}
       {rootMap && <b>强路径 {whatIf ? Number(paths.field) + Number(paths.local) : event.vars.strongPaths}</b>}</div>
     {strengthMap ? <Strengths graph={view} chosen={chosen} select={select}/> : <div className="jv-graph-area">
       <svg role="group" aria-label="可点选的对象引用图" viewBox={'0 0 ' + peakX + ' ' + peakY}
@@ -213,8 +215,10 @@ function GraphScene({ view: source, lesson, mode, event }: VisualProps & { view:
     </div> : rootMap ? <div className="jv-readout">
       <span>弱引用 <strong>{event.vars.weakCleared ? '已清除' : '未清除'}</strong></span>
       <span>队列 <strong>{event.vars.dequeued ? '已取到通知' : '尚未取到'}</strong></span>
-      <span>点选节点查看连接</span>
-    </div> : <div className="jv-note">点选节点查看直接关系。连线仅表示本例中跟踪的引用。</div>}
+      <span>{event.vars.dequeued ? '取出的是弱引用对象。' : '点选节点查看连接'}</span>
+    </div> : <div className="jv-note">{strengthMap && lookup('t1')?.role === 'object'
+      ? '此时四个目标均由 owners 数组强持有。图中只画出各自被观察的引用。'
+      : '点选节点查看直接关系。连线仅表示本例中跟踪的引用。'}</div>}
     {rootMap && mode === 'simulation' && <RootWhatIf paths={paths} change={setWhatIf}/>}
   </>
 }
